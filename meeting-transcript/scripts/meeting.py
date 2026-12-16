@@ -51,6 +51,7 @@ CREDITS_SETTLE_SECONDS = 90      # the account's usage counter updates a little 
 PA_EUR_PER_HOUR = 0.112          # pyannoteAI Developer plan, precision-3
 VOICEPRINT_EUR = 0.015           # unlabeled on the pricing page; best reading
 MATCH_THRESHOLD = 50             # pyannoteAI's suggested starting point (0-100)
+VERSION = "22"                 # set by tools/stamp_version.py; check prints it
 REVIEWED = "2026-12-08"           # last check for better models (references/review.md)
 REVIEW_EVERY_DAYS = 120
 LOW_LOGPROB = -1.0               # below this (p < 0.37) a word is marked as unsure
@@ -585,7 +586,7 @@ def cmd_check(args):
     report["setup"] = setup_state(report, eng, cloud)
     if cloud:
         report = {"environment": cloud_steps(cloud), **report}
-    out(report)
+    out({"version": VERSION, **report})
 
 
 def setup_state(report: dict, eng: str, cloud) -> dict:

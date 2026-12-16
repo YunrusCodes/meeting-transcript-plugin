@@ -9,6 +9,11 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
 
+這份說明是 **v22**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
+- 一樣：照常做。
+- `check` 沒有 `version`，或比這份說明舊：你跑的 `scripts/` 是舊的（例如 Codex 雲端任務在開始時抄了一份外掛，之後外掛才更新）。照「雲端 session」第 9 點換新，換好之前不要轉錄、不要花錢。
+- `check` 的比這份說明新：重新讀 `<這個 skill 的資料夾>/SKILL.md`，照新的做。
+
 ## 規矩
 
 - **只用這個外掛裡的 `SKILL.md` 和 `scripts/`**：專案或工作資料夾裡其他的副本（例如 `.meeting-transcript\`、以前留下的 SKILL.md、`transcribe_*.py` 這類自己寫的腳本）都是舊的，不要讀、不要跑。`$MT` 一律指向這個外掛的資料夾。（2026-12-16 Codex 本機：專案裡有 12/8 的舊副本，Codex 照舊副本做事，沒開設定視窗。）
@@ -168,6 +173,30 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 6. **逐字稿頁面**：`cloud-desktop` 時跑 `$MT serve <會議代號>`，頁面會開在雲端桌面的瀏覽器，請使用者在桌面面板看（`opened_on_cloud_desktop` 是 `false` 時照下面做）。其他雲端不能用 `serve`（使用者打不開雲端的 localhost；`codespaces` 例外，它會轉送埠）。有 artifact 發布工具時照「平台差異」發布成 artifact。沒有時，先問使用者，同意後 commit＋push 會議庫，請使用者在自己電腦上 `git pull`，再用桌面端的 `serve` 開。
 7. **設定視窗（`cloud-desktop` 或 `headless`）**：請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），再跑 `$MT setup`（還沒看到桌面時它會等，最多 3 分鐘，`--wait-desktop` 可改）。`setup` 自己會找到那個桌面，不用設 `DISPLAY`；缺 tkinter 或中文字型時，它會說要裝什麼（`python3-tk`、`fonts-noto-cjk`），照著裝好再跑一次。視窗出現後請使用者在面板按下方的「取得控制權」操作。面板一直連不上、或 `setup` 照說明裝了還是開不了：改在對話裡帶，不要自己做替代的畫面。
 8. **平台自己聽寫**：只有模型自己能聽音檔檔案、而且能給每小段的時間時才行。Claude 不能直接聽音檔，雲端 session 也沒有使用者的 Antigravity（antigravity-call 只能在使用者自己的電腦上用），所以 Claude Code 雲端 session 要用金鑰，或匯入別處轉好的結果（見「匯入別處轉好的逐字結果」）。
+9. **版本對不上**（見開頭的「這份說明是 v…」）：先用一句話告訴使用者「這個任務裡的外掛是舊版，我先換成新版」。
+   - 雲端：把下面這段存成 `/tmp/mt_update.py`，跑 `python3 /tmp/mt_update.py <這個 skill 的資料夾>`。它從公開 repo 下載 `v22` 標籤的檔案，核對內容雜湊，對得上才覆蓋這個資料夾。印出 `OK` 後，重新讀這個資料夾的 `SKILL.md`，再跑一次 `check`。
+   - 下載失敗（網路被擋時要放行 `codeload.github.com`）或印出「內容對不上」：不要改用別的網址、別的版本，也不要自己改程式。請使用者開一個新的雲端任務，新任務會拿到新版。
+   - 使用者自己的電腦上：不要覆蓋外掛的檔案。請使用者把 AI 工具切到前景或重開（Codex 會自己更新外掛），再叫一次這個技能。
+
+```python
+import hashlib, io, sys, urllib.request, zipfile
+from pathlib import Path
+TAG, WANT = "v22", "fa478e28a2ad95d3a6d294c03a3a1d95b4fe0191d88ad4072bfc0c730ef99420"
+dest = Path(sys.argv[1])
+url = "https://codeload.github.com/YunrusCodes/meeting-transcript-plugin/zip/refs/tags/" + TAG
+z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url, timeout=120).read()))
+pre = z.namelist()[0].split("/")[0] + "/meeting-transcript/"
+files = {n[len(pre):]: z.read(n) for n in z.namelist() if n.startswith(pre) and not n.endswith("/")}
+lines = "".join("%s  %s\n" % (hashlib.sha256(files[k].replace(b"\r\n", b"\n")).hexdigest(), k)
+                for k in sorted(files) if k != "SKILL.md")
+got = hashlib.sha256(lines.encode("utf-8")).hexdigest()
+if got != WANT:
+    sys.exit("內容對不上（%s），不要用" % got)
+for k, b in files.items():
+    (dest / k).parent.mkdir(parents=True, exist_ok=True)
+    (dest / k).write_bytes(b)
+print("OK", TAG, len(files), "個檔案")
+```
 
 ## 平台差異
 

@@ -18,6 +18,12 @@ head = open(os.path.join(src, 'SKILL.md'), encoding='utf-8').read().split('---')
 m = re.search(r'^description:\s*(.+)$', head, re.M)
 DESC = m.group(1).strip().strip('"')
 
+# 版本號和內容雜湊要先用 stamp_version.py 寫好，雲端任務才能核對下載的檔案
+import subprocess
+r = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(os.path.dirname(__file__), 'stamp_version.py'), src, VER, '--check'])
+if r.returncode:
+    sys.exit(3)
+
 files = {}
 for d, _, fs in os.walk(src):
     if '__pycache__' in d:
