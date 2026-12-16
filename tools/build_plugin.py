@@ -1,0 +1,40 @@
+"""把 meeting-transcript 的 skill 資料夾打包成兩個 zip：
+  meeting-transcript_v<版本>.zip         單一 skill（給「上傳 skill」用）
+  meeting-transcript-plugin_v<版本>.zip  外掛（.claude-plugin/plugin.json ＋ skills/meeting-transcript/）
+用法：python -I -X utf8 tools/build_plugin.py meeting-transcript dist <版本>
+輸出的 zip 已存在就停，不覆寫。"""
+import sys, os, json, re, zipfile
+
+src, outdir, VER = sys.argv[1], sys.argv[2], sys.argv[3]
+NAME = 'meeting-transcript'
+skill_zip = os.path.join(outdir, '%s_v%s.zip' % (NAME, VER))
+plugin_zip = os.path.join(outdir, '%s-plugin_v%s.zip' % (NAME, VER))
+for p in (skill_zip, plugin_zip):
+    if os.path.exists(p):
+        sys.stdout.buffer.write(('%s 已存在，不覆寫\n' % p).encode('utf-8')); sys.exit(2)
+
+# 外掛的 description 取自 SKILL.md 的 frontmatter，兩邊保持一致
+head = open(os.path.join(src, 'SKILL.md'), encoding='utf-8').read().split('---')[1]
+m = re.search(r'^description:\s*(.+)$', head, re.M)
+DESC = m.group(1).strip().strip('"')
+
+files = {}
+for d, _, fs in os.walk(src):
+    if '__pycache__' in d:
+        continue
+    for f in fs:
+        if f.endswith('.pyc'):
+            continue
+        full = os.path.join(d, f)
+        files[os.path.relpath(full, src).replace('\\', '/')] = open(full, 'rb').read()
+
+os.makedirs(outdir, exist_ok=True)
+with zipfile.ZipFile(skill_zip, 'w', zipfile.ZIP_DEFLATED) as z:
+    for rel in sorted(files):
+        z.writestr('%s/%s' % (NAME, rel), files[rel])
+with zipfile.ZipFile(plugin_zip, 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('.claude-plugin/plugin.json',
+               json.dumps({'name': NAME, 'version': '%s.0.0' % VER, 'description': DESC}, ensure_ascii=False, indent=2).encode('utf-8'))
+    for rel in sorted(files):
+        z.writestr('skills/%s/%s' % (NAME, rel), files[rel])
+sys.stdout.buffer.write(('%s\n%s\n' % (skill_zip, plugin_zip)).encode('utf-8'))

@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>逐字稿</title>
+<meta name="claude:search" content="會議逐字稿頁面：上方播放錄音，下方逐句列出發言者與時間，點一句就從那裡播放。可以改字、改發言者、加註記、幫發言者取名，再把勘誤複製給 AI。">
+<style>
+  :root { --bg:#fff; --fg:#1d1d1f; --muted:#6b6b70; --line:#e6e6ea; --hl:#fff4c2; --low:#ffe0d6; --accent:#2759d6; --card:#f7f7f9; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --fg:#ececf0; --muted:#9a9aa2; --line:#2c2c32; --hl:#4a4220; --low:#5a2e22; --accent:#7ea2ff; --card:#202026; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.7 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; background:var(--bg); color:var(--fg); }
+  header { position:sticky; top:0; z-index:2; background:var(--bg); border-bottom:1px solid var(--line); padding:12px 20px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  .meta { color:var(--muted); font-size:14px; }
+  audio { width:100%; margin-top:8px; }
+  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:6px; font-size:14px; }
+  .people { display:grid; gap:2px; margin-top:8px; overflow-y:auto; overscroll-behavior:contain; padding-right:6px; }
+  .chip { display:grid; grid-template-columns:minmax(0, 15em) minmax(80px, 1fr) 8.5em; gap:12px; align-items:center; padding:2px 0; font-size:14px; }
+  .chip .nm { display:flex; gap:6px; align-items:center; min-width:0; }
+  .chip .nm b { font-weight:600; white-space:nowrap; }
+  .chip i { width:10px; height:10px; border-radius:50%; flex:none; }
+  .chip input { flex:1; min-width:0; font:inherit; border:1px solid var(--line); border-radius:6px; padding:0 6px; background:var(--bg); color:var(--fg); }
+  .share { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
+  .track { height:8px; background:var(--line); border-radius:4px; overflow:hidden; }
+  @media (max-width: 560px) { .chip { grid-template-columns:minmax(0, 1fr) 5.5em; } .chip .track { grid-column:1 / 3; grid-row:2; } }
+  .track span { display:block; height:100%; border-radius:3px; }
+  main { max-width:860px; margin:0 auto; padding:12px 20px 160px; }
+  .s { display:grid; grid-template-columns:64px 1fr auto; gap:10px; padding:8px 6px; border-radius:8px; }
+  .s.on { background:var(--hl); }
+  .t { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; cursor:pointer; padding-top:3px; background:none; border:0; text-align:left; }
+  .who { font-weight:600; font-size:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .cf { font-weight:400; font-size:12px; border-radius:4px; padding:0 6px; }
+  .cf.mid { background:var(--card); color:var(--muted); border:1px solid var(--line); }
+  .cf.low { background:var(--low); color:var(--fg); }
+  .gb { display:inline-block; font-size:12px; border-radius:4px; padding:0 6px; margin-top:2px; background:var(--low); color:var(--fg); }
+  .cfwhy { font-weight:400; font-size:12px; color:var(--muted); }
+  .cfre { font-weight:400; font-size:12px; color:var(--muted); margin-left:8px; }
+  #list.only .s.sure { display:none; }
+  #list.onlyalt .s.noalt { display:none; }
+  .alt { font-size:13px; margin-top:4px; padding:4px 8px; border-left:3px solid var(--line); color:var(--muted); }
+  .alt.high { border-left-color:#c5221f; }
+  .alt.mid { border-left-color:#e37400; }
+  .alt .lv { font-size:12px; border-radius:4px; padding:0 6px; margin-right:6px; background:var(--card); border:1px solid var(--line); }
+  .alt.high .lv { background:var(--low); color:var(--fg); border-color:transparent; }
+  .alt .src { color:var(--fg); }
+  .alt button { margin-left:8px; font-size:12px; }
+  .confhead { display:flex; gap:14px; align-items:center; flex-wrap:wrap; color:var(--muted); font-size:13px; margin-top:10px; }
+  .confhead strong { color:var(--fg); font-size:14px; }
+  .confhead i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  .confhead .legend { display:flex; gap:10px; }
+  .lane { position:relative; height:12px; background:var(--line); border-radius:3px; }
+  .lane b { position:absolute; top:0; bottom:0; min-width:3px; cursor:pointer; }
+  .lane b.high { top:4px; bottom:4px; min-width:1px; background:#4caf50; opacity:.6; }
+  .lane b.mid { background:#e0a100; }
+  .lane b.low { background:#d6403a; }
+  .lane .now { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--accent); pointer-events:none; display:none; }
+  .conf-empty .warn { color:#d6403a; font-weight:600; }
+  .confhead.live .legend { display:none; }
+  .axis { position:relative; height:16px; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+  .axis span { position:absolute; transform:translateX(-50%); }
+  .conf-empty { color:var(--muted); font-size:13px; padding:2px 0; }
+  @media (max-width: 560px) { .axis span:not(:first-child):not(:last-child) { display:none; } }
+  .txt { cursor:pointer; }
+  .txt mark { background:var(--low); color:inherit; border-radius:3px; }
+  .edited { color:var(--muted); font-size:12px; }
+  .note { font-size:13px; color:var(--muted); border-left:3px solid var(--line); padding-left:8px; margin-top:4px; }
+  .pen { background:none; border:1px solid var(--line); border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; font-size:13px; padding:0 8px; height:26px; align-self:start; }
+  .pen:hover { color:var(--fg); border-color:var(--muted); }
+  .ed { grid-column:2 / 4; background:var(--card); border-radius:8px; padding:10px; display:grid; gap:8px; font-size:14px; }
+  .ed textarea { width:100%; min-height:4em; font:inherit; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+  .ed input[type=text], .ed select { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  button.main { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:5px 14px; font:inherit; cursor:pointer; }
+  button.plain { background:none; border:1px solid var(--line); border-radius:6px; padding:5px 12px; font:inherit; color:var(--fg); cursor:pointer; }
+  footer { position:fixed; bottom:0; left:0; right:0; background:var(--bg); border-top:1px solid var(--line); padding:10px 20px; display:none; }
+  footer.show { display:block; }
+  footer textarea { width:100%; height:6em; font:12px/1.4 ui-monospace, monospace; margin-top:8px; display:none; }
+  footer ol { margin:6px 0 0; padding-left:20px; font-size:13px; max-height:7em; overflow:auto; }
+  .hint { color:var(--muted); font-size:13px; }
+  dialog { width:min(920px, calc(100vw - 32px)); max-height:calc(100vh - 48px); border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--fg); padding:14px 20px 18px; }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  .sum h3 { font-size:16px; margin:16px 0 4px; }
+  .sum ul { margin:0; padding-left:22px; }
+  .sum .warn { background:var(--hl); border-radius:6px; padding:4px 8px; font-size:13px; }
+  .vphead { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .vpchart svg { width:100%; height:auto; display:block; margin-top:8px; }
+  .vpchart text { fill:var(--muted); font-size:11px; }
+  .vpchart .grid { stroke:var(--line); }
+  .vpgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; margin-top:12px; }
+  .vpcard { border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:14px; }
+  .vpcard .nm { display:flex; gap:6px; align-items:center; font-weight:600; }
+  .vpcard i { width:10px; height:10px; border-radius:50%; flex:none; }
+  .vpcard canvas { width:100%; height:96px; display:block; background:var(--card); border-radius:6px; cursor:pointer; margin:6px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="meta" id="meta"></div>
+  <audio id="player" controls preload="auto"></audio>
+  <div class="hint" id="audioState">正在載入錄音…</div>
+  <div class="bar">
+    <label><input type="radio" name="view" value="fixed" checked> 勘誤後</label>
+    <label><input type="radio" name="view" value="raw"> 辨識原文</label>
+    <label><input type="checkbox" id="onlyDoubt"> 只看發言者待確認的句子<span id="doubtCount"></span></label>
+    <label id="altBox" hidden><input type="checkbox" id="onlyAlt"> 只看兩家說法不同的句子<span id="altCount"></span></label>
+    <button class="plain" id="sumOpen" type="button">檢視摘要</button>
+    <button class="plain" id="vpOpen" type="button">檢視語音特徵</button>
+    <span class="hint"><mark style="background:var(--low)">底色</mark> 辨識沒把握的詞</span>
+  </div>
+  <div class="people" id="people"></div>
+  <div class="confhead live" id="confHead"><strong id="confTitle">發言者比對</strong>
+    <label><input type="radio" name="cmode" value="live" checked> 目前這句</label>
+    <label><input type="radio" name="cmode" value="tl"> 整場</label>
+    <span class="legend"><span><i style="background:#4caf50"></i>沒問題</span><span><i style="background:#e0a100"></i>待確認</span><span><i style="background:#d6403a"></i>可能有誤</span></span></div>
+  <div class="people" id="conf"></div>
+  <div id="confAxis"></div>
+</header>
+<main id="list"></main>
+<footer id="tray">
+  <div class="row">
+    <strong id="count"></strong>
+    <button class="main" id="copy">複製勘誤給 AI</button>
+    <button class="plain" id="clear">全部清除</button>
+    <span class="hint" id="copied"></span>
+  </div>
+  <ol id="pending"></ol>
+  <textarea id="dump" readonly></textarea>
+</footer>
+<dialog id="sum">
+  <div class="vphead"><strong>會議摘要</strong><button class="plain" id="sumClose" type="button">關閉</button></div>
+  <div class="sum" id="sumBody"></div>
+</dialog>
+<dialog id="vp">
+  <div class="vphead"><strong>語音特徵</strong><button class="plain" id="vpClose" type="button">關閉</button></div>
+  <p class="hint">曲線和音高接近的兩位，可能是同一個人；頻譜圖裡聲音忽高忽低，可能是好幾個人被算成同一位。</p>
+  <div id="vpBody"></div>
+</dialog>
+<script>
+const D = /*__DATA__*/null;
+const $ = (s) => document.querySelector(s);
+const player = $("#player");
+const COLORS = ["#2759d6","#d4572a","#1f9d6b","#a447c8","#c99a06","#0b8ea3","#c23a6b","#5b6b7a"];
+const STORE = "errata:" + D.meeting.id;
+let pending = [];
+try { pending = JSON.parse(localStorage.getItem(STORE) || "[]"); } catch (e) {}
+let view = "fixed", openSid = null, onlyDoubt = false;
+const LVTEXT = { high: "可能改變意思", mid: "用詞不同", low: "小差異" };
+// Second transcript (another engine): shown under sentences where it disagrees; low-level ones only in the filter view
+const altShown = (s) => s.alt && (s.alt.level !== "low" || $("#list").classList.contains("onlyalt"));
+
+const colorOf = (() => { const m = {}; let i = 0; return (k) => m[k] || (m[k] = COLORS[i++ % COLORS.length]); })();
+const nameOf = (k) => D.names[k] || k;
+const fmt = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(pending)); } catch (e) {}
+  const tray = $("#tray");
+  tray.classList.toggle("show", pending.length > 0);
+  $("#count").textContent = `待送出 ${pending.length} 筆`;
+  const label = { asr: "改字", slip: "註記", speaker: "改發言者", name: "取名" };
+  $("#pending").innerHTML = pending.map((e) => `<li>${label[e.type]}：${esc(e.type === "name" ? nameOf(e.label) + " → " + e.name
+    : e.type === "asr" ? e.text : e.type === "slip" ? e.note : nameOf(e.speaker.replace(/^new:/, "")))}</li>`).join("");
+  $("#dump").style.display = "none";
+  $("#copied").textContent = "";
+}
+
+function add(e) {
+  pending = pending.filter((x) => !(x.type === e.type && (e.type === "name" ? x.label === e.label : x.sid === e.sid)));
+  pending.push(e);
+  save();
+}
+
+function drawPeople() {
+  const labels = Object.keys(D.labels);
+  // Talk share = each speaker's summed sentence length over everyone's; follows speaker errata already applied.
+  const talk = {}, lines = {};
+  let all = 0;
+  for (const s of D.sentences) {
+    const d = Math.max(0, s.end - s.start);
+    talk[s.speaker] = (talk[s.speaker] || 0) + d; lines[s.speaker] = (lines[s.speaker] || 0) + 1; all += d;
+  }
+  labels.forEach(colorOf);  // colors follow first appearance, not the sorted order below
+  labels.sort((a, b) => (talk[b] || 0) - (talk[a] || 0));
+  $("#people").innerHTML = labels.map((l) => {
+    const known = D.labels[l].person;
+    const pct = all ? Math.round((talk[l] || 0) / all * 100) : 0;
+    return `<div class="chip" title="說話時間 ${fmt(talk[l] || 0)}，共 ${lines[l] || 0} 句">
+      <div class="nm"><i style="background:${colorOf(l)}"></i><b>${esc(nameOf(l))}</b>` +
+      (known ? "" : `<input data-label="${l}" placeholder="取名" list="known">`) + `</div>
+      <div class="track"><span style="width:${pct}%;background:${colorOf(l)}"></span></div>
+      <div class="share">${pct}%・${fmt(talk[l] || 0)}</div>
+    </div>`;
+  }).join("") + `<datalist id="known">${D.known.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
+  limitRows($("#people"), 3);
+  document.querySelectorAll("#people input").forEach((inp) => inp.addEventListener("change", () => {
+    if (inp.value.trim()) add({ type: "name", label: inp.dataset.label, name: inp.value.trim() });
+  }));
+}
+
+// Show at most n rows; the rest scroll inside the box.
+function limitRows(box, n) {
+  const rows = box.querySelectorAll(".chip");
+  box.style.maxHeight = rows.length > n ? (rows[n].offsetTop - rows[0].offsetTop) + "px" : "";
+}
+
+// Speaker confidence, two modes:
+//   live: for the sentence being played, how likely each speaker with a voice profile said it (cand, computed
+//         by meeting.py from voice-feature distances); flags when the most likely voice is not the label.
+//   tl:   the whole meeting on a time axis, one lane per speaker, each sentence colored by confidence;
+//         clicking a mark plays that sentence.
+let confMode = "live", livePlayed = -1;
+const LV = { high: "沒問題", mid: "待確認", low: "可能有誤" };
+const lv = (s) => s.conf || "high";
+const meetingEnd = () => Math.max(D.meeting.duration_min * 60 || 0, ...D.sentences.map((s) => s.end)) || 1;
+const byTalk = () => {
+  const talk = {};
+  for (const s of D.sentences) talk[s.speaker] = (talk[s.speaker] || 0) + Math.max(0, s.end - s.start);
+  return Object.keys(D.labels).filter((l) => talk[l]).sort((a, b) => talk[b] - talk[a]);
+};
+const nameCell = (l) => `<div class="nm"><i style="background:${colorOf(l)}"></i><b>${esc(nameOf(l))}</b></div>`;
+
+function drawConf() {
+  livePlayed = -1;
+  if (confMode === "live") { drawLive(); return; }
+  const end = meetingEnd(), pos = (t) => (t / end * 100).toFixed(3) + "%";
+  $("#conf").innerHTML = byTalk().map((l) => {
+    const mine = D.sentences.filter((s) => s.speaker === l);
+    const n = (c) => mine.filter((s) => lv(s) === c).length;
+    // Draw high first so mid and low marks sit on top.
+    const marks = ["high", "mid", "low"].map((c) => mine.filter((s) => lv(s) === c).map((s) =>
+      `<b class="${c}" data-t="${s.start}" style="left:${pos(s.start)};width:${pos(Math.max(0, s.end - s.start))}"
+        title="${fmt(s.start)}　發言者${LV[c]}${s.conf_why && s.conf_why.length ? "：" + esc(s.conf_why[0]) : ""}"></b>`).join("")).join("");
+    return `<div class="chip">${nameCell(l)}<div class="lane">${marks}<span class="now"></span></div>
+      <div class="share">待確認 ${n("mid")}・可能有誤 ${n("low")}</div></div>`;
+  }).join("");
+  const step = [1, 2, 5, 10, 15, 30, 60].find((m) => end / 60 / m <= 10) || 120;
+  let ticks = "";
+  for (let m = 0; m * 60 <= end; m += step) ticks += `<span style="left:${pos(m * 60)}">${fmt(m * 60)}</span>`;
+  $("#confAxis").innerHTML = `<div class="chip"><div></div><div class="axis">${ticks}</div><div></div></div>`;
+  limitRows($("#conf"), 3);
+  moveNow();
+}
+
+function drawLive() {
+  const t = player.currentTime || 0;
+  let cur = null;
+  for (const x of D.sentences) { if (x.start <= t) cur = x; else break; }
+  const key = cur ? cur.sid : -2;
+  if (key === livePlayed) return;
+  livePlayed = key;
+  const box = $("#conf"), foot = $("#confAxis");
+  box.style.maxHeight = "";
+  if (!cur) { box.innerHTML = `<div class="conf-empty">開始播放後顯示</div>`; foot.innerHTML = ""; return; }
+  const dur = cur.end - cur.start, who = esc(nameOf(cur.speaker));
+  if (!cur.cand) {
+    box.innerHTML = `<div class="conf-empty">${fmt(cur.start)} 標記為 ${who}。` +
+      (dur < 0.5 ? `這句只有 ${dur.toFixed(1)} 秒，太短無法比對聲音` : "能比對聲音的發言者不到 2 位") + `</div>`;
+    foot.innerHTML = ""; return;
+  }
+  box.innerHTML = cur.cand.map(([l, pct]) => `<div class="chip">${nameCell(l)}
+      <div class="track"><span style="width:${pct}%;background:${colorOf(l)}"></span></div>
+      <div class="share">${pct}%</div></div>`).join("");
+  limitRows(box, 3);
+  const top = cur.cand[0][0], hasOwn = cur.cand.some(([l]) => l === cur.speaker);
+  foot.innerHTML = `<div class="conf-empty">${fmt(cur.start)} 標記為 ${who}` +
+    (top !== cur.speaker ? `，聲音最像 <span style="color:${colorOf(top)}">${esc(nameOf(top))}</span>` : "") +
+    (hasOwn ? "" : `。${who} 說話太少，無法比對聲音`) + `</div>`;
+}
+
+function moveNow() {
+  const left = (player.currentTime || 0) / meetingEnd() * 100 + "%";
+  document.querySelectorAll(".lane .now").forEach((n) => { n.style.display = "block"; n.style.left = left; });
+}
+document.querySelectorAll("input[name=cmode]").forEach((r) => r.addEventListener("change", () => { confMode = r.value; $("#confHead").classList.toggle("live", confMode === "live"); drawConf(); }));
+
+function textHtml(s) {
+  if (view === "raw" && s.orig !== undefined) return esc(s.orig);
+  if (!s.low.length || s.edited) return esc(s.text);
+  let h = "", p = 0;
+  for (const [a, b] of s.low) { h += esc(s.text.slice(p, a)) + "<mark>" + esc(s.text.slice(a, b)) + "</mark>"; p = b; }
+  return h + esc(s.text.slice(p));
+}
+
+function draw() {
+  const list = $("#list");
+  list.innerHTML = D.sentences.map((s, i) => {
+    const prev = D.sentences[i - 1];
+    const doubt = s.conf === "mid" || s.conf === "low";
+    const tag = doubt ? `<span class="cf ${s.conf}" title="${esc(s.conf_why.join("；"))}">發言者${s.conf === "low" ? "可能有誤" : "待確認"}</span>`
+      + `<span class="cfwhy">${esc(s.conf_why[0] || "")}</span>` : "";
+    // The voice check (anchored on ElevenLabs' label) puts someone else first: say who
+    const re = s.cand && s.cand.length && s.cand[0][0] !== s.speaker && !(s.conf_why || []).some((r) => r.startsWith("聲音比較像"))
+      ? `<span class="cfre" title="${esc(nameOf(s.cand[0][0]))} ${s.cand[0][1]}%">聲音像 <span style="color:${colorOf(s.cand[0][0])}">${esc(nameOf(s.cand[0][0]))}</span></span>` : "";
+    const who = !prev || prev.speaker !== s.speaker || doubt || re || onlyDoubt
+      ? `<div class="who" style="color:${colorOf(s.speaker)}">${esc(nameOf(s.speaker))}${tag}${re}</div>` : "";
+    const imp = s.alt && s.alt.level !== "low";
+    return `<div class="s${doubt ? "" : " sure"}${imp ? "" : " noalt"}" id="s${s.sid}" data-sid="${s.sid}">
+      <button class="t" data-t="${s.start}" title="從這裡播放">${fmt(s.start)}</button>
+      <div>${who}<div class="txt" data-t="${s.start}" title="從這裡播放">${textHtml(s)}</div>
+        ${s.edited && view === "fixed" ? '<span class="edited">已勘誤</span>' : ""}
+        ${s.garbage ? `<span class="gb" title="轉錄常在太小聲或雜音多的地方編出這種字，請回聽核對">疑似假字：${esc(s.garbage)}</span>` : ""}
+        ${s.note ? `<div class="note">註記：${esc(s.note)}</div>` : ""}
+        ${altShown(s) ? `<div class="alt ${s.alt.level}"><span class="lv" title="${esc(s.alt.why.join("；"))}">${LVTEXT[s.alt.level]}：${esc(s.alt.why[0])}</span>${esc(D.second.label)}：<span class="src">${esc(s.alt.text || "（沒有這句）")}</span>${s.alt.text ? `<button class="plain" data-adopt="${s.sid}" title="打開勘誤，把這句改成 ${esc(D.second.label)} 的版本">採用這版</button>` : ""}</div>` : ""}</div>
+      <button class="pen" data-edit="${s.sid}">勘誤</button>
+      ${openSid === s.sid ? editor(s) : ""}</div>`;
+  }).join("");
+}
+
+function editor(s) {
+  const opts = Object.keys(D.labels).map((l) => `<option value="${l}" ${l === s.speaker ? "selected" : ""}>${esc(nameOf(l))}</option>`).join("")
+    + D.known.filter((n) => !Object.keys(D.labels).some((l) => nameOf(l) === n))
+      .map((n) => `<option value="new:${esc(n)}">${esc(n)}</option>`).join("")
+    + `<option value="__new">其他人…</option>`;
+  return `<div class="ed">
+    <div class="row"><label><input type="radio" name="kind" value="asr" checked> 辨識錯誤（改字）</label>
+      <label><input type="radio" name="kind" value="slip"> 說錯話（只加註記，不改原文）</label></div>
+    <textarea id="edText">${esc(s.text)}</textarea>
+    <div class="row"><label>新增到常用詞 <input type="text" id="edVocab" placeholder="例如專有名詞"></label></div>
+    <div class="row"><label>發言者 <select id="edWho">${opts}</select></label>
+      <input type="text" id="edNew" placeholder="名字" style="display:none"></div>
+    <div class="row"><button class="main" id="edOk">加入待送出</button><button class="plain" id="edCancel">取消</button></div>
+  </div>`;
+}
+
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest("[data-t]");
+  if (t && !ev.target.closest(".ed")) { seekTo(+t.dataset.t); return; }
+  const ad = ev.target.closest("[data-adopt]");
+  if (ad) {
+    openSid = +ad.dataset.adopt; draw();
+    $("#edText").value = D.sentences.find((x) => x.sid === openSid).alt.text; $("#edText").focus();
+    return;
+  }
+  const pen = ev.target.closest("[data-edit]");
+  if (pen) { openSid = openSid === +pen.dataset.edit ? null : +pen.dataset.edit; draw(); return; }
+  if (ev.target.id === "edCancel") { openSid = null; draw(); return; }
+  if (ev.target.id === "edOk") {
+    const s = D.sentences.find((x) => x.sid === openSid);
+    const orig = s.orig !== undefined ? s.orig : s.text;
+    const kind = document.querySelector('input[name=kind]:checked').value;
+    const txt = $("#edText").value.trim(), vocab = $("#edVocab").value.trim();
+    if (kind === "asr" && txt && txt !== s.text) add({ type: "asr", sid: s.sid, orig, text: txt, vocab });
+    if (kind === "slip" && txt) add({ type: "slip", sid: s.sid, orig, note: txt, vocab });
+    let who = $("#edWho").value;
+    if (who === "__new") who = $("#edNew").value.trim() ? "new:" + $("#edNew").value.trim() : s.speaker;
+    if (who !== s.speaker) add({ type: "speaker", sid: s.sid, orig, speaker: who });
+    openSid = null; draw();
+  }
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.id === "edWho") $("#edNew").style.display = ev.target.value === "__new" ? "" : "none";
+  if (ev.target.id === "edText" || ev.target.name !== "kind") return;
+  $("#edText").value = ev.target.value === "slip" ? "" : D.sentences.find((x) => x.sid === openSid).text;
+  $("#edText").placeholder = ev.target.value === "slip" ? "寫下正確的說法，例如：應該是三月，不是五月" : "";
+});
+$("#onlyDoubt").addEventListener("change", (ev) => { onlyDoubt = ev.target.checked; $("#list").classList.toggle("only", onlyDoubt); draw(); });
+$("#onlyAlt").addEventListener("change", (ev) => { $("#list").classList.toggle("onlyalt", ev.target.checked); draw(); });
+if (D.second) {
+  $("#altBox").hidden = false;
+  $("#altCount").textContent = `（可能改變意思 ${D.second.high}、用詞不同 ${D.second.mid} 句）`;
+}
+{
+  const n = D.sentences.filter((s) => s.conf === "mid" || s.conf === "low").length;
+  $("#doubtCount").textContent = `（${n} 句）`;
+}
+document.querySelectorAll('input[name=view]').forEach((r) => r.addEventListener("change", () => { view = r.value; draw(); }));
+
+$("#copy").addEventListener("click", async () => {
+  const text = JSON.stringify({ meeting: D.meeting.id, errata: pending });
+  try { await navigator.clipboard.writeText(text); $("#copied").textContent = "已複製。請貼到與 AI 的對話，貼上後再按「全部清除」"; }
+  catch (e) { const d = $("#dump"); d.value = text; d.style.display = "block"; d.select();
+    $("#copied").textContent = "無法自動複製，請全選下方的文字再複製"; }
+});
+$("#clear").addEventListener("click", () => { pending = []; save(); });
+
+// Jumping to a sentence is the core of checking a transcript, and it breaks in three common ways:
+// a server without Range requests (python -m http.server) makes Chrome snap back to 0, setting
+// currentTime before metadata is ignored, and play() can be refused. So: load the whole file into a
+// blob (seekable whatever the server), wait for metadata, and check where we actually landed.
+let target = null, audioBlob = null, audioFailed = false;
+function seekTo(t) {
+  target = t;
+  const go = () => {
+    player.currentTime = t;
+    const p = player.play();
+    if (p) p.catch(() => { $("#audioState").textContent = "瀏覽器擋下了自動播放，請按播放鍵。"; });
+  };
+  if (player.readyState >= 1) go(); else player.addEventListener("loadedmetadata", go, { once: true });
+}
+player.addEventListener("seeked", () => {
+  if (target === null) return;
+  const off = Math.abs(player.currentTime - target);
+  $("#audioState").textContent = off > 1 ? `跳轉不準：要到 ${fmt(target)}，實際在 ${fmt(player.currentTime)}。請重新整理頁面，再點一次這一句` : "";
+  target = null;
+});
+(async () => {
+  const st = $("#audioState");
+  try {
+    const r = await fetch("audio.mp3");
+    if (!r.ok) throw new Error(r.status);
+    const total = +r.headers.get("Content-Length") || 0, reader = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      st.textContent = `正在載入錄音… ${total ? Math.round(got / total * 100) + "%" : (got / 1048576).toFixed(1) + " MB"}`;
+    }
+    audioBlob = new Blob(parts, { type: "audio/mpeg" });
+    player.src = URL.createObjectURL(audioBlob);
+    st.textContent = "";
+  } catch (e) {
+    audioFailed = true;
+    player.src = "audio.mp3";  // file:// or fetch blocked: play directly; seeking then depends on the server
+    st.textContent = "錄音無法預先載入，點句子時播放位置可能不準。請用本機伺服器開啟這一頁";
+  }
+})();
+
+// ---------- voiceprint view ----------
+// Computed in the browser from the page's own audio.mp3 (no service, no cost): for each speaker, the
+// longest sentences are cut out of the MP3 by byte offset (the file is constant-bitrate, so bytes ∝ time),
+// decoded at 16 kHz, and turned into an average spectrum, a median pitch and one spectrogram.
+const SR = 16000, N = 512, HOP = 160, BANDS = 40, F_LO = 80, F_HI = 4000;
+let vpDone = false;
+
+function fft(re, im) {  // in place, radix 2
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const p = i + k, q = p + len / 2;
+        const tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr;
+        re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti;
+        [cr, ci] = [cr * wr - ci * wi, cr * wi + ci * wr];
+      }
+    }
+  }
+}
+const HANN = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)));
+
+async function clip(a, b) {
+  const bps = audioBlob.size / player.duration, from = Math.max(0, Math.floor((a - 0.3) * bps));
+  const buf = await audioBlob.slice(from, Math.min(audioBlob.size, Math.ceil((b + 0.3) * bps))).arrayBuffer();
+  const x = (await new OfflineAudioContext(1, 1, SR).decodeAudioData(buf)).getChannelData(0);
+  const off = Math.max(0, Math.round((a - from / bps) * SR));
+  return x.subarray(off, off + Math.round((b - a) * SR));
+}
+
+function frames(x) {  // → [{power: Float64Array(N/2), energy, pitch}]
+  const out = [];
+  for (let s = 0; s + N <= x.length; s += HOP) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    let e = 0;
+    for (let i = 0; i < N; i++) { re[i] = x[s + i] * HANN[i]; e += x[s + i] * x[s + i]; }
+    fft(re, im);
+    const power = new Float64Array(N / 2);
+    for (let k = 0; k < N / 2; k++) power[k] = re[k] * re[k] + im[k] * im[k];
+    let pitch = 0;
+    if (out.length % 2 === 0 && e > 1e-4) {  // autocorrelation pitch, 70–400 Hz, every other frame
+      let best = 0, lag0 = 0;
+      for (let lag = Math.floor(SR / 400); lag <= Math.ceil(SR / 70); lag++) {
+        let r = 0;
+        for (let i = 0; i + lag < N; i++) r += x[s + i] * x[s + i + lag];
+        if (r / e > best) { best = r / e; lag0 = lag; }
+      }
+      if (best > 0.5) pitch = SR / lag0;
+    }
+    out.push({ power, energy: e, pitch });
+  }
+  return out;
+}
+
+const bandFreq = Array.from({ length: BANDS }, (_, i) => F_LO * Math.pow(F_HI / F_LO, i / (BANDS - 1)));
+function bandsOf(power) {  // power spectrum sampled at log-spaced frequencies (linear interpolation between bins)
+  return bandFreq.map((f) => { const k = f * N / SR, k0 = Math.floor(k), t = k - k0; return power[k0] * (1 - t) + power[k0 + 1] * t; });
+}
+
+async function analyse(label) {
+  const cands = D.sentences.filter((s) => s.speaker === label)
+    .map((s) => ({ a: s.start, b: Math.min(Math.max(s.end, s.start + 0.6), s.start + 5) }))
+    .sort((p, q) => (q.b - q.a) - (p.b - p.a));
+  const pick = [];
+  let secs = 0;
+  for (const c of cands) { if (pick.length >= 8 || secs >= 20) break; pick.push(c); secs += c.b - c.a; }
+  if (!pick.length) return null;
+  const sum = new Float64Array(BANDS), pitches = [];
+  let n = 0, spec = null;
+  for (const c of pick) {
+    const fr = frames(await clip(c.a, c.b));
+    if (!fr.length) continue;
+    const gate = Math.max(...fr.map((f) => f.energy)) * 0.1;  // skip pauses between words
+    for (const f of fr) {
+      if (f.energy < gate) continue;
+      bandsOf(f.power).forEach((v, i) => { sum[i] += v; });
+      n++;
+      if (f.pitch) pitches.push(f.pitch);
+    }
+    if (!spec) spec = { frames: fr, start: c.a };
+  }
+  if (!n) return null;
+  const db = Array.from(sum, (v) => 10 * Math.log10(v / n + 1e-12)), top = Math.max(...db);
+  pitches.sort((p, q) => p - q);
+  return { curve: db.map((v) => v - top), pitch: pitches.length > 10 ? Math.round(pitches[pitches.length >> 1]) : null,
+           spec, sentences: pick.length, secs };
+}
+
+function chart(rows) {
+  const W = 640, H = 236, L = 52, R = 10, T = 10, B = 40, FLOOR = -50;
+  const x = (f) => L + (W - L - R) * Math.log(f / F_LO) / Math.log(F_HI / F_LO);
+  const y = (d) => T + (H - T - B) * Math.min(1, -d / -FLOOR);
+  let g = "";
+  for (const f of [100, 200, 500, 1000, 2000, 4000])
+    g += `<line class="grid" x1="${x(f)}" x2="${x(f)}" y1="${T}" y2="${H - B}"/><text x="${x(f)}" y="${H - B + 16}" text-anchor="middle">${f >= 1000 ? f / 1000 + "k" : f}</text>`;
+  for (const d of [0, -20, -40])
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(d)}" y2="${y(d)}"/><text x="${L - 4}" y="${y(d) + 4}" text-anchor="end">${d}</text>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">頻率（Hz）</text>`
+    + `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">相對音量（dB）</text>`;
+  const lines = rows.filter((r) => r.v).map((r) => `<polyline fill="none" stroke="${colorOf(r.label)}" stroke-width="2" stroke-linejoin="round"
+    points="${r.v.curve.map((d, i) => `${x(bandFreq[i]).toFixed(1)},${y(d).toFixed(1)}`).join(" ")}"><title>${esc(nameOf(r.label))}</title></polyline>`).join("");
+  return `<div class="vpchart"><strong>平均頻譜</strong><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="每位發言者的平均頻譜">${g}${lines}</svg></div>`;
+}
+
+function card(r, i) {
+  const head = `<div class="nm"><i style="background:${colorOf(r.label)}"></i>${esc(nameOf(r.label))}</div>`;
+  if (!r.v) return `<div class="vpcard">${head}<div class="hint">說話時間太短，無法分析</div></div>`;
+  return `<div class="vpcard">${head}
+    <canvas id="sg${i}" data-t="${r.v.spec.start}" title="播放這一句（${fmt(r.v.spec.start)}）"></canvas>
+    <div class="hint">${r.v.pitch ? `音高中位數 ${r.v.pitch} Hz・` : ""}取樣 ${r.v.sentences} 句，共 ${Math.round(r.v.secs)} 秒${r.v.secs < 3 ? "<br>取樣不到 3 秒，僅供參考" : ""}</div></div>`;
+}
+
+function paint(canvas, spec, color) {  // spectrogram 0–4 kHz, the speaker's color, brighter = louder
+  const bins = Math.round(F_HI * N / SR), fr = spec.frames, w = fr.length;
+  canvas.width = w; canvas.height = bins;
+  const ctx = canvas.getContext("2d"), img = ctx.createImageData(w, bins);
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const db = fr.map((f) => Array.from(f.power.subarray(0, bins), (p) => 10 * Math.log10(p + 1e-12)));
+  const top = Math.max(...db.map((c) => Math.max(...c)));
+  db.forEach((col, xx) => col.forEach((d, k) => {
+    const o = ((bins - 1 - k) * w + xx) * 4, a = Math.max(0, Math.min(1, (d - top + 45) / 45));
+    img.data.set([...rgb, Math.round(a * 255)], o);
+  }));
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------- summary ----------
+// summary.md is written by the agent in a fixed shape: a **bold topic** line, then "- " bullets.
+function summaryHtml(md) {
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  let h = "", open = false;
+  for (const raw of md.split(/\r?\n/)) {
+    const line = raw.trim();
+    const item = line.match(/^[-*]\s+(.*)$/), head = line.match(/^\*\*(.+)\*\*$/);
+    if (item) { if (!open) { h += "<ul>"; open = true; } h += `<li>${inline(item[1])}</li>`; continue; }
+    if (open) { h += "</ul>"; open = false; }
+    if (head) h += `<h3>${esc(head[1])}</h3>`;
+    else if (line) h += `<p>${inline(line)}</p>`;
+  }
+  return h + (open ? "</ul>" : "");
+}
+$("#sumClose").addEventListener("click", () => $("#sum").close());
+$("#sumOpen").addEventListener("click", () => {
+  const sm = D.summary;
+  $("#sumBody").innerHTML = !sm ? `<p class="hint">尚未產生摘要。請在對話裡請 AI 寫這場會議的摘要。</p>`
+    : (sm.stale ? `<p class="warn">摘要寫好之後又套用了勘誤，內容可能和目前的逐字稿不同。</p>` : "") + summaryHtml(sm.text);
+  $("#sum").showModal();
+});
+
+$("#vpClose").addEventListener("click", () => $("#vp").close());
+$("#vpOpen").addEventListener("click", async () => {
+  const body = $("#vpBody");
+  $("#vp").showModal();
+  if (vpDone) return;
+  if (!audioBlob || !player.duration) {
+    body.innerHTML = audioFailed ? `<p class="hint">無法分析：這一頁是直接開啟的檔案，請用本機伺服器開啟</p>`
+      : `<p class="hint">錄音尚未載入完成，請稍後再按一次</p>`;
+    return;
+  }
+  body.innerHTML = `<p class="hint">正在分析錄音…</p>`;
+  try {
+    const rows = [];
+    for (const label of Object.keys(D.labels)) rows.push({ label, v: await analyse(label) });
+    body.innerHTML = chart(rows) + `<div class="vpgrid">${rows.map(card).join("")}</div>`;
+    rows.forEach((r, i) => r.v && paint(document.getElementById("sg" + i), r.v.spec, colorOf(r.label)));
+    vpDone = true;
+  } catch (e) {
+    body.innerHTML = `<p class="hint">分析失敗：${esc(String((e && e.message) || e))}</p>`;
+  }
+});
+
+let current = null;
+player.addEventListener("timeupdate", () => {
+  const t = player.currentTime;
+  if (confMode === "live") drawLive(); else moveNow();
+  const s = D.sentences.find((x) => x.start <= t && t < x.end + 0.3);
+  if (!s || s.sid === current) return;
+  document.querySelector(".s.on")?.classList.remove("on");
+  const el = document.getElementById("s" + s.sid);
+  el.classList.add("on");
+  current = s.sid;
+  const r = el.getBoundingClientRect();
+  const top = document.querySelector("header").getBoundingClientRect().bottom;
+  if (r.top < top + 10 || r.bottom > innerHeight - 100) scrollTo({ top: scrollY + r.top - (top + innerHeight) / 2 + r.height / 2, behavior: "smooth" });
+});
+
+document.title = `${D.meeting.date} ${D.meeting.title}｜逐字稿`;
+$("#title").textContent = `${D.meeting.date}　${D.meeting.title}`;
+$("#meta").textContent = `${D.meeting.duration_min} 分鐘・${Object.keys(D.labels).length} 位發言者・${D.sentences.length} 句`;
+drawPeople(); drawConf(); draw(); save();
+</script>
+</body>
+</html>

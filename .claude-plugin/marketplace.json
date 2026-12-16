@@ -1,0 +1,17 @@
+{
+  "name": "meeting-transcript",
+  "owner": { "name": "YunrusCodes" },
+  "description": "會議錄音轉逐字稿（ElevenLabs、Gemini、pyannoteAI、Antigravity），附可勘誤的逐字稿頁面",
+  "plugins": [
+    {
+      "name": "meeting-transcript",
+      "source": "./meeting-transcript",
+      "description": "把會議錄音或錄影轉成逐字稿：分辨發言者、聲紋認人、可以邊聽邊核對與勘誤的逐字稿頁面、簡單摘要"
+    },
+    {
+      "name": "antigravity-call",
+      "source": "./antigravity-call",
+      "description": "讓其他 AI 工具把工作（例如聽寫錄音）交給這台電腦上的 Antigravity"
+    }
+  ]
+}
