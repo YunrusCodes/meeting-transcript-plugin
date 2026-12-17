@@ -8,6 +8,8 @@ Every network call that costs money is behind a subcommand the agent runs only a
   meeting.py probe AUDIO                duration, recording date, cost estimate in ElevenLabs credits (reads the plan; never charges)
   meeting.py transcribe AUDIO --date D --title T [--speakers N] [--language L] [--engine elevenlabs|gemini|both] [--words FILE]
   meeting.py second MEETING_ID [--words FILE] [--estimate]   add a second transcript (Gemini or a file) and compare
+  meeting.py cut AUDIO --out DIR [--minutes 5]   small MP3 pieces for a model that listens itself
+  meeting.py merge-parts DIR   join that model's partNN.json into one words.json, with real times
   meeting.py errata MEETING_ID FILE|-   apply corrections copied from the transcript page
   meeting.py enroll MEETING_ID          make voiceprints for speakers named in that meeting
   meeting.py identify MEETING_ID [--estimate]   match voiceprints against an already transcribed meeting
@@ -51,7 +53,7 @@ CREDITS_SETTLE_SECONDS = 90      # the account's usage counter updates a little 
 PA_EUR_PER_HOUR = 0.112          # pyannoteAI Developer plan, precision-3
 VOICEPRINT_EUR = 0.015           # unlabeled on the pricing page; best reading
 MATCH_THRESHOLD = 50             # pyannoteAI's suggested starting point (0-100)
-VERSION = "23"                 # set by tools/stamp_version.py; check prints it
+VERSION = "24"                 # set by tools/stamp_version.py; check prints it
 REVIEWED = "2026-12-08"           # last check for better models (references/review.md)
 REVIEW_EVERY_DAYS = 120
 LOW_LOGPROB = -1.0               # below this (p < 0.37) a word is marked as unsure
@@ -606,9 +608,9 @@ def setup_state(report: dict, eng: str, cloud) -> dict:
         missing.append("ffmpeg")
     return {"ready": not missing, "missing": missing, "speakers": speakers_choice(),
             "window": "ask-desktop" if cloud == "headless" else "no" if cloud in ("claude-cloud", "cloud") else "try",
-            "next": "雲端、還沒看到桌面：先請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），同一個回合接著就跑 $MT setup（不用等使用者回覆），它會等桌面出現（最多 3 分鐘）再開設定視窗，使用者在視窗裡貼金鑰。沒跑過 setup 不准說視窗開不了。跟使用者說按鈕時照視窗上的字：還沒設好是「開始」，已經設好是「沿用」或「修改設定」。金鑰處理好之前不要請使用者上傳錄音。平台沒有桌面面板，才照 references/credentials.md 設 secrets（Codex 要開新的工作才生效，要跟使用者講清楚）" if cloud == "headless" else
+            "next": "雲端、還沒看到桌面：先請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），同一個回合接著就跑 $MT setup（不用等使用者回覆），它會等桌面出現（最多 3 分鐘）再開設定視窗，使用者在視窗裡貼金鑰。沒跑過 setup 不准說視窗開不了。視窗打開前你看不到它停在哪一頁，不要先說要按哪個按鈕，只說「照視窗上的按鈕走」（都設好時是「沿用」，還沒設好時是「開始」）。金鑰處理好之前不要請使用者上傳錄音。平台沒有桌面面板，才照 references/credentials.md 設 secrets（Codex 要開新的工作才生效，要跟使用者講清楚）" if cloud == "headless" else
                     "雲端、沒有桌面：照 SKILL.md 的「雲端 session」在對話裡帶" if cloud in ("claude-cloud", "cloud") else
-                    "這個 session 第一次叫這個技能：跑 $MT setup 開設定視窗（已經設好的會打勾，使用者按「沿用」就關掉）"}
+                    "這個 session 第一次叫這個技能：跑 $MT setup 開設定視窗。視窗打開前你看不到它停在哪一頁，不要先說要按哪個按鈕，只說「照視窗上的按鈕走」（都設好時是「沿用」，還沒設好時是「開始」）"}
 
 
 def cloud_library(lib: Path) -> dict:
@@ -640,7 +642,7 @@ def cloud_steps(kind: str) -> dict:
                 "page": "$MT serve 會把頁面開在雲端桌面的瀏覽器，使用者在桌面面板看",
                 "persist": "工作結束後機器上的檔案會消失：會議庫要放在 git repo 裡，做完先問使用者再 commit＋push"}
     return {"cloud": kind,
-            "keys": ("雲端、還沒看到桌面：先請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），同一個回合接著就跑 $MT setup（不用等使用者回覆），它會等桌面出現（最多 3 分鐘）再開設定視窗，使用者在視窗裡貼金鑰。沒跑過 setup 不准說視窗開不了。跟使用者說按鈕時照視窗上的字：還沒設好是「開始」，已經設好是「沿用」或「修改設定」。金鑰處理好之前不要請使用者上傳錄音。平台沒有桌面面板，才照 references/credentials.md 設 secrets（Codex 要開新的工作才生效，要跟使用者講清楚）") if kind == "headless" else
+            "keys": ("雲端、還沒看到桌面：先請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），同一個回合接著就跑 $MT setup（不用等使用者回覆），它會等桌面出現（最多 3 分鐘）再開設定視窗，使用者在視窗裡貼金鑰。沒跑過 setup 不准說視窗開不了。視窗打開前你看不到它停在哪一頁，不要先說要按哪個按鈕，只說「照視窗上的按鈕走」（都設好時是「沿用」，還沒設好時是「開始」）。金鑰處理好之前不要請使用者上傳錄音。平台沒有桌面面板，才照 references/credentials.md 設 secrets（Codex 要開新的工作才生效，要跟使用者講清楚）") if kind == "headless" else
                     "沒有設定視窗。金鑰放在雲端環境的設定裡（環境變數或代理代填），一次一把，金鑰不經過對話；"
                     "做法見 references/credentials.md 的「雲端 session」",
             "audio": "音檔要先進到這個 session：使用者上傳的檔案、私人 git repo，或使用者給的下載連結（$MT fetch <網址>）",
@@ -2235,6 +2237,12 @@ def run_setup(env: Path, only=None, lib=None, found=(), env_fixed=False, ag=None
     from tkinter import filedialog, ttk
 
     ag = ag or {}
+    if not lib and found:
+        # 2026-12-17: with no --library the overview read the .env of the current folder (Antigravity ticked), then
+        # step 1 picked the library found on this computer and its .env (ElevenLabs). Start from that library.
+        lib = Path(found[0]["path"])
+        if not env_fixed:
+            env = lib.parent / ".env"
     root = tk.Tk()
     root.title("會議逐字稿：設定")
     root.resizable(False, False)
@@ -2623,12 +2631,36 @@ def cmd_setup(args):
     if cloud in ("claude-cloud", "cloud"):
         die("這個環境沒有使用者看得到的桌面，開不了視窗。改在對話裡帶：見 SKILL.md 的「雲端 session」和 "
             "references/credentials.md；金鑰放在雲端環境的設定裡，一次一把，金鑰不經過對話。")
-    try:
-        import tkinter as tk
-        r = tk.Tk()
-        font = cjk_font(r)
-        r.destroy()
-    except Exception as err:
+    font, err = None, None
+    # 2026-12-17: a Codex cloud desktop that had just started refused the first window (Xlib printed "Authorization
+    # required" on its own; the Python error only said it could not connect), and the AI spent minutes debugging X.
+    # The same setup worked a minute later. On a cloud desktop, keep trying for a while, looking for the cookie again.
+    wait = min(max(args.wait_desktop, 0), 90) if cloud == "cloud-desktop" else 0
+    end = time.time() + wait
+    while True:
+        try:
+            import tkinter as tk
+            r = tk.Tk()
+            font = cjk_font(r)
+            r.destroy()
+            err = None
+            break
+        except ImportError as e:
+            err = e
+            break
+        except Exception as e:
+            err = e
+            if time.time() >= end:
+                break
+            time.sleep(5)
+            a = find_xauth(os.environ.get("DISPLAY", ""))
+            if a:
+                os.environ["XAUTHORITY"] = a
+    if err is not None:
+        if cloud == "cloud-desktop" and not isinstance(err, ImportError):
+            die(f"雲端桌面還沒準備好，或拒絕開視窗（試了 {wait:g} 秒）。通常是桌面剛啟動。請使用者確認桌面面板裡看得到畫面，"
+                "再跑一次 $MT setup（可以放背景跑）。不要自己去查 X 伺服器、字型或通行證，不要自己寫程式開視窗，"
+                "也不要改在對話裡收金鑰。錯誤：" + str(err)[:200])
         if "authoriz" in str(err).lower():
             die("雲端桌面拒絕開視窗：找不到桌面的通行證（XAUTHORITY）。不是使用者的問題，不要叫使用者改用別的方式。"
                 "找出桌面程式用的 Xauthority 檔（例如 ps -eo args | grep -- -auth，或 cat /proc/<桌面程式的 pid>/environ "
@@ -2909,6 +2941,89 @@ def cmd_pack(args):
          "next": "把這幾段都上傳；轉錄前一定先用 $MT join 接回一個檔案，再當成一場會議轉"})
 
 
+def cmd_cut(args):
+    """Pieces a listening model can take in one go. 2026-12-17: Antigravity takes about 20 MB per attachment, and the
+    agent cut the recording with its own ffmpeg lines. Each piece is a small MP3; pieces.json keeps where it starts."""
+    need_ffmpeg()
+    src = Path(args.audio)
+    if not src.exists():
+        die(f"找不到檔案：{src}")
+    outdir = Path(args.out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    dur = float(ffprobe(src).get("duration", 0))
+    if dur <= 0:
+        die("讀不到錄音長度，檔案可能壞了")
+    seg = max(60.0, args.minutes * 60)
+    pieces, n, t = [], 1, 0.0
+    while t < dur - 1:
+        d = min(seg, dur - t)
+        f = outdir / f"piece{n:02d}.mp3"
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.3f}", "-t", f"{d:.3f}", "-i", str(src),
+                            "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(f)], capture_output=True, **TEXT)
+        if r.returncode:
+            die(f"切段失敗：{r.stderr[-500:]}")
+        pieces.append({"piece": f.name, "part": f"part{n:02d}.json", "start": round(t, 3), "duration": round(d, 3),
+                       "mb": round(f.stat().st_size / 1048576, 1)})
+        n, t = n + 1, t + seg
+    write_json(outdir / "pieces.json", {"audio": str(src.resolve()), "duration": round(dur, 3), "pieces": pieces})
+    out({"folder": str(outdir), "duration_min": round(dur / 60, 1), "pieces": pieces,
+         "next": "一段一段聽，每段寫成 part 欄位的檔名（partNN.json），時間從那一段的開頭算（0 秒起）。"
+                 "全部寫完跑 $MT merge-parts " + str(outdir) + "，它會加上每段的起點、檢查時間，合併成 words.json"})
+
+
+def cmd_merge_parts(args):
+    """partNN.json (times from the start of each piece) -> one words.json with times from the start of the recording."""
+    d = Path(args.folder)
+    man = read_json(d / "pieces.json", None)
+    if not man:
+        die(f"{d} 裡沒有 pieces.json。先用 $MT cut <錄音> --out {d} 切段再聽寫")
+    missing = [p["part"] for p in man["pieces"] if not (d / p["part"]).is_file()]
+    if missing:
+        die("還沒聽寫完，缺：" + "、".join(missing))
+    words, shifted, notes = [], 0, []
+    for p in man["pieces"]:
+        try:
+            data = json.loads((d / p["part"]).read_text("utf-8"))
+        except ValueError as e:
+            die(f"{p['part']} 不是正確的 JSON：{e}")
+        items = data.get("words", []) if isinstance(data, dict) else data
+        if not items:
+            notes.append(f"{p['part']} 是空的")
+            continue
+        top = max(float(w.get("end", w.get("start", 0))) for w in items)
+        absolute = p["start"] > 0 and top > p["duration"] + 5   # already counted from the start of the recording
+        off = 0 if absolute else p["start"]
+        if absolute:
+            notes.append(f"{p['part']} 的時間看起來已經是從錄音開頭算，沒有再加起點")
+        for w in items:
+            if not str(w.get("text", "")).strip():
+                continue
+            x = dict(w)
+            x["start"] = round(float(w["start"]) + off, 3)
+            x["end"] = round(float(w.get("end", w["start"])) + off, 3)
+            words.append(x)
+        shifted += 0 if absolute else 1
+    if not words:
+        die("所有 part 都是空的")
+    back = sum(1 for a, b in zip(words, words[1:]) if b["start"] < a["start"] - 1)
+    words.sort(key=lambda w: w["start"])
+    long_ = sum(1 for w in words if w["end"] - w["start"] > 10)
+    gap = man["duration"] - words[-1]["end"]
+    dst = Path(args.out) if args.out else d / "words.json"
+    write_json(dst, {"words": words})
+    warn = notes[:]
+    if back:
+        warn.append(f"有 {back} 處時間往回跳（已照時間排好），聽寫可能寫錯時間")
+    if long_:
+        warn.append(f"有 {long_} 筆超過 10 秒")
+    if gap > 60:
+        warn.append(f"最後一筆結束在 {words[-1]['end'] / 60:.1f} 分，錄音有 {man['duration'] / 60:.1f} 分，後面可能漏聽")
+    out({"words": str(dst), "count": len(words), "first": words[0]["start"], "last_end": words[-1]["end"],
+         "audio_duration": man["duration"], "warnings": warn,
+         "next": f"跑 $MT transcribe <原始錄音> --date <日期> --title <標題> --words {dst}"
+                 "（用原始錄音，不是放大降噪過的檔案；有放大降噪就加同樣的旗標，由程式處理原檔）"})
+
+
 def cmd_join(args):
     """Put parts back into one recording, in the order given (or name order), without re-encoding."""
     need_ffmpeg()
@@ -3063,11 +3178,26 @@ def cmd_set_url(args):
     update_index(lib, d)
 
 
+def library_first(argv):
+    """--library is the main parser's option, but agents put it after the subcommand ("list --library X") and got
+    "unrecognized arguments" (2026-12-17). Move it to the front wherever it is."""
+    head, rest, i = [], [], 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--library" and i + 1 < len(argv):
+            head += argv[i:i + 2]
+            i += 2
+            continue
+        (head if a.startswith("--library=") else rest).append(a)
+        i += 1
+    return head + rest
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--library", help="會議庫資料夾（預設 ./meeting-library 或 $MEETING_LIBRARY）")
+    ap.add_argument("--library", help="會議庫資料夾（預設 ./meeting-library 或 $MEETING_LIBRARY）；放在子指令前後都可以")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check").set_defaults(fn=cmd_check)
     p = sub.add_parser("probe"); p.add_argument("audio"); p.add_argument("--engine", choices=sorted(ENGINES))
@@ -3116,9 +3246,16 @@ def main():
     p.set_defaults(fn=cmd_pack)
     p = sub.add_parser("join", help="把分段接回一個錄音檔")
     p.add_argument("parts", nargs="+"); p.add_argument("--out"); p.set_defaults(fn=cmd_join)
+    p = sub.add_parser("cut", help="自己能聽音檔的模型（Antigravity 等）用：切成每段幾分鐘的小 MP3")
+    p.add_argument("audio"); p.add_argument("--out", required=True, help="放分段的資料夾，例如 <會議庫>/imports/<日期>_<標題>")
+    p.add_argument("--minutes", type=float, default=5, help="每段幾分鐘（預設 5）")
+    p.set_defaults(fn=cmd_cut)
+    p = sub.add_parser("merge-parts", help="把每段聽寫的 partNN.json 合併成 words.json，時間換成從錄音開頭算")
+    p.add_argument("folder"); p.add_argument("--out", help="預設 <資料夾>/words.json")
+    p.set_defaults(fn=cmd_merge_parts)
     p = sub.add_parser("fetch"); p.add_argument("url"); p.add_argument("--name", help="存成的檔名（預設用網址裡的檔名）")
     p.set_defaults(fn=cmd_fetch)
-    args = ap.parse_args()
+    args = ap.parse_args(library_first(sys.argv[1:]))
     global ARGS
     ARGS = args
     args.fn(args)

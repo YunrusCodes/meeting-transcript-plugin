@@ -7,9 +7,9 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 你是**跟使用者對話的那一方**。你的工作是問、報價、轉達重點、收勘誤；讀音檔、讀完整逐字稿、呼叫 API 的事交給子代理。這樣對話的上下文只留重點，使用者可以連續處理很多場會議。
 
-所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`（照「雲端 session」第 9 點下載的，是 `python3 /tmp/meeting-transcript/scripts/meeting.py`）。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
+所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`（照「雲端 session」第 9 點下載的，是 `python3 /tmp/meeting-transcript/scripts/meeting.py`）。`--library <會議庫>` 放在子指令前面或後面都可以。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
 
-這份說明是 **v23**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
+這份說明是 **v24**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
 - 一樣：照常做。
 - `check` 沒有 `version`，或比這份說明舊：你跑的 `scripts/` 是舊的（例如 Codex 雲端任務在開始時抄了一份外掛，之後外掛才更新）。照「雲端 session」第 9 點換新。
 - `check` 的比這份說明新：重新讀 `<這個 skill 的資料夾>/SKILL.md`，照新的做。
@@ -22,13 +22,13 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
   - Antigravity 選了 **Remote** 模式（外掛不會同步到雲端機器，那裡也沒有桌面可以開設定視窗）：請使用者把輸入框上方的「Remote」切回「This Computer」，再叫一次這個技能。
   - 都**不要叫使用者上傳錄音、貼 SKILL.md 的內容，也不要自己重寫程式。**
 - **只用 `$MT` 的指令和這份說明寫的做法，不要自己發明工具**：不要自己做網頁、上傳頁、分割工具、桌面捷徑、操作介面，或代替設定視窗的畫面；不要自己寫程式去轉錄、切檔、驗證金鑰。碰到這份說明沒寫到的狀況，用一兩句告訴使用者卡在哪裡、有哪些選擇、你建議哪一個，等使用者決定。（2026-12-16 在 Codex 雲端：錄音傳不上去就自己做了上傳分割網頁，設定視窗開不起來就自己做了網頁介面，使用者都不要。）
-- **一場會議用一個完整的音檔轉**：不要把錄音切成好幾段分開轉（發言者會接不起來，一場會變成好幾份逐字稿）。長錄音 `meeting.py` 自己會處理。為了傳送而分段的（`$MT pack` 切的、使用者自己切的），轉錄前一定先用 `$MT join` 接回一個檔。
+- **一場會議用一個完整的音檔轉**：不要把錄音切成好幾段分開轉（發言者會接不起來，一場會變成好幾份逐字稿）。長錄音 `meeting.py` 自己會處理。為了傳送而分段的（`$MT pack` 切的、使用者自己切的），轉錄前一定先用 `$MT join` 接回一個檔。唯一的例外是平台自己聽寫：用 `$MT cut` 切成小段一段一段聽，`$MT merge-parts` 合併成一份 `words.json`，再用原始錄音跑一次 `transcribe --words`，仍然是一場會議。
 - **錄音太大傳不上來，用外掛內建的工具**（見「雲端 session」第 5 點）：`$MT receive` 是上傳錄音的網站（只收錄音，不收金鑰），`$MT pack` 壓縮（還是太大才分段），`$MT join` 接回。不要自己另做。
 - **成品是 `transcribe` 產生的逐字稿頁面**（可以邊聽邊核對、勘誤、看摘要），照「轉達結果」把頁面給使用者。不要另外做 Word、PDF、純文字檔或自己的摘要檔；使用者要別的格式時再問。（2026-12-16 Codex 雲端轉完後自己做了 Word、PDF、TXT，沒給頁面。）
 - **給選擇時直接給建議**：說「我建議 X，因為 Y；也可以 Z」，一次只問一件事。不要列 A、B、C 選單讓使用者自己判斷，也不要問使用者用什麼裝置、看到什麼畫面這種你能自己判斷或用一句話說明的事。
 - **金鑰的提醒只講一次，而且同一句就講清楚要貼在哪裡**（設定視窗的框、平台的 secrets）。使用者問「要貼在哪」是在問位置，直接回答位置，不要再提醒一次「不要貼在對話裡」。
 
-- **花錢前先報價，等使用者同意**。轉錄、發言者辨識、建聲紋都會扣款；`check`、`probe`、`enhance`、`list`、`render`、`errata`、`setup`、`setkey`、`serve`、`fetch`、`receive`、`pack`、`join`、`identify --estimate`、`second --estimate`、`second --words` 不花錢。`identify`（不加 `--estimate`）會扣 pyannoteAI 的錢；`second`（不加 `--words`）用 Gemini 轉一份，付費方案會扣錢。
+- **花錢前先報價，等使用者同意**。轉錄、發言者辨識、建聲紋都會扣款；`check`、`probe`、`enhance`、`list`、`render`、`errata`、`setup`、`setkey`、`serve`、`fetch`、`receive`、`pack`、`join`、`cut`、`merge-parts`、`identify --estimate`、`second --estimate`、`second --words` 不花錢。`identify`（不加 `--estimate`）會扣 pyannoteAI 的錢；`second`（不加 `--words`）用 Gemini 轉一份，付費方案會扣錢。
 - **錄音送去 Google Gemini 的免費方案前，一定先講清楚**：免費方案上傳的錄音會被 Google 用來改善產品。公司會議建議使用者在 Google AI Studio 開啟付費（約 US$0.19／小時），或改用 ElevenLabs。使用者知道這件事、同意了才送。
 - **只用前沿的線上轉錄服務**（ElevenLabs Scribe、Google Gemini，或 AI 平台自己能聽音檔、能給逐字時間的模型、轉錄用的 MCP）。不要提議、也不要改用本機的轉錄模型（例如本機 Whisper）：準確度差，會誤導使用者以為逐字稿可以直接用。
 - **不要自己繞過沙箱**：檔案一律寫在會議庫或工作資料夾裡。寫入或執行被 AI 工具的沙箱擋下時，告訴使用者是哪個動作、為什麼需要，請使用者允許或換位置，不要自己改用繞過沙箱的方式。
@@ -74,7 +74,7 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 ## 轉一場會議
 
-1. **問清楚是哪場會議**：要有音檔路徑、日期、標題。先跑 `$MT probe <音檔>`（不花錢），它會給長度、檔案裡的錄音時間、檔名裡的日期。日期依序用：使用者說的 → 錄音時間 → 檔名 → 都沒有就問。標題問使用者，例如「週會」「客戶訪談」。同一天兩場會議要用不同標題。
+1. **問清楚是哪場會議**：要有音檔路徑、日期、標題。先跑 `$MT probe <音檔>`（不花錢），它會給長度、檔案裡的錄音時間、檔名裡的日期。日期依序用：使用者說的 → 錄音時間 → 檔名 → 都沒有就問。不要用檔案的建立或修改日期（那是複製、下載的日期）；錄音時間和檔名的日期對不上、或剛好是今天時，報價時順便用一句話確認日期。標題問使用者，例如「週會」「客戶訪談」。同一天兩場會議要用不同標題。
 2. **先評估要不要放大或降噪**（每場都做，跟報價一起說）：`probe` 的 `audio` 給三個數字，`suggest` 是建議的處理：
    - `speech_db`：說話時的音量（較大聲的那一成時間）。低於 −30 dB 建議**放大**（`boost`）：把小聲和遠處的人聲放大，整體調到一般說話的音量。清楚的錄音約 −19 到 −25 dB。
    - `gap_db`：說話比背景噪音大多少。小於 10 dB 建議**降噪**（`denoise`）：濾掉 90 Hz 以下的低頻雜音（冷氣、桌子震動），降低持續的背景噪音。
@@ -127,7 +127,7 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 ## 平台自己聽寫
 
-AI 平台自己能聽音檔、能給每小段的時間時（例如 Antigravity 的 Gemini 模型），可以不用任何金鑰轉逐字稿：照 worker.md 的「平台自己聽寫」任務，把整場聽寫成「匯入格式」的檔案，再用 `transcribe --words` 產生頁面。後面的勘誤、摘要、會議記錄都一樣；有 pyannoteAI 金鑰時一樣能自動認人。
+AI 平台自己能聽音檔、能給每小段的時間時（例如 Antigravity 的 Gemini 模型），可以不用任何金鑰轉逐字稿：照 worker.md 的「平台自己聽寫」任務，把整場聽寫成「匯入格式」的檔案，再用 `transcribe --words` 產生頁面。一次能附加的音檔約 20 MB，整場錄音不要直接丟給模型：先用 `$MT cut <音檔> --out <會議庫>/imports/<日期>_<標題>` 切成每段 5 分鐘的小 MP3（每段約 2 MB），一段一段聽，最後用 `$MT merge-parts` 合併並檢查時間。不要自己寫切段或合併的程式。後面的勘誤、摘要、會議記錄都一樣；有 pyannoteAI 金鑰時一樣能自動認人。
 
 2026-12-16 在 Antigravity（Gemini 4 Neon）用 12/03 那場 27 分鐘的會議實測：約 6 分鐘聽完；字跟 ElevenLabs 有 89.7% 相同（Gemini Transcribe 1 是 87.0%）；時間差中位數 0.3 秒、九成在 0.7 秒內（點句跳播夠用，比 API 粗一點）；發言者跟 ElevenLabs 88% 一致；交叉比對標出的「可能改變意思」和 Gemini API 差不多。只測過這一場，較長的會議還沒驗證。缺點：沒有「這個字有沒有把握」的分數，頁面不會標低信心的詞。
 
@@ -177,7 +177,7 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 7. **設定視窗（`cloud-desktop` 或 `headless`）**：請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），再跑 `$MT setup`（還沒看到桌面時它會等，最多 3 分鐘，`--wait-desktop` 可改）。`setup` 自己會找到那個桌面，不用設 `DISPLAY`；缺 tkinter 或中文字型時，它會說要裝什麼（`python3-tk`、`fonts-noto-cjk`），照著裝好再跑一次。視窗出現後請使用者在面板按下方的「取得控制權」操作。面板一直連不上、或 `setup` 照說明裝了還是開不了：改在對話裡帶，不要自己做替代的畫面。
 8. **平台自己聽寫**：只有模型自己能聽音檔檔案、而且能給每小段的時間時才行。Claude 不能直接聽音檔，雲端 session 也沒有使用者的 Antigravity（antigravity-call 只能在使用者自己的電腦上用），所以 Claude Code 雲端 session 要用金鑰，或匯入別處轉好的結果（見「匯入別處轉好的逐字結果」）。
 9. **取得外掛的檔案**：工作區沒有這個外掛的 `scripts/meeting.py` 檔案（Codex 雲端任務常是這樣），或 `check` 的版本比這份說明舊時，在**雲端**照下面做。換好之前不要轉錄、不要花錢。
-   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v23` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
+   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v24` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
    - 下載失敗（網路被擋）：請使用者在環境的網路設定放行 `codeload.github.com`（見第 1 點），之後再跑一次。使用者不想放行時，才把上下文裡的外掛檔案寫到 `/tmp/meeting-transcript/`（`SKILL.md` 不用寫），寫完跑 `python3 /tmp/mt_get.py verify /tmp/meeting-transcript`。**印出 `OK` 才能用**；列出不對或缺少的檔案時，重寫那幾個再核對一次，還是不對就停下來告訴使用者，不要照用。
    - 印出「內容對不上」：不要改用別的網址、別的版本，也不要自己改程式。告訴使用者，請他開一個新的雲端任務，或在自己的電腦上用。
    - 使用者自己的電腦上：不要下載、不要覆蓋外掛的檔案。`check` 的版本比這份說明舊時，請使用者把 AI 工具切到前景或重開（Codex 會自己更新外掛），再叫一次這個技能。
@@ -185,14 +185,14 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 ```python
 import hashlib, io, sys, urllib.request, zipfile
 from pathlib import Path
-TAG = "v23"
+TAG = "v24"
 FILES = {
     "assets/transcript.html": "e7c020dc912150e89633660069f9549141d75a7cbef92d961814ee160ca0c7a8",
     "references/credentials.md": "f05fca39d062c51260f78f9f610063986a41459c271011d964aa504e2126f5c6",
     "references/review.md": "7e6a5930d1e098048a7d625e87f4c9219d001b1a0c4a636f6f949af7eb921623",
     "references/summary.md": "3466364d41a6c0d2e010f4cc159cf95fb4f626e0a2840289a91263c179e788d9",
-    "references/worker.md": "bbcfbd0274b665fdd46dca78e88d7e9ccfcbf9f45aa5ebf61e1136a054b3eb45",
-    "scripts/meeting.py": "e081df1a9c2d0660423ccd9553ecff1f53f548b965a0a2bf165f43fe74b5504c",
+    "references/worker.md": "383dfb3575d731598632f87ad50071d628820a6be7e83daad4b03222861e0d70",
+    "scripts/meeting.py": "b9893244c0045fa1a49cfefe1b059e341e18cdf7d73e90471e89a99446cc03f2",
     "scripts/s2tw/LICENSE.txt": "eb818ec79475e13f3bc26dd989ff7d41dc354625fbdbba3d9c75753557301cd6",
     "scripts/s2tw/NOTICE.txt": "68284d7ff4098d295f27de91ef11770d2e798c4fd386cc2af9f0ca46eb2a7f83",
     "scripts/s2tw/STCharacters.txt": "9207708da9f2e2a248f39c457b2fccad26ec42e7efaf47a860e6900464f4cac5",
