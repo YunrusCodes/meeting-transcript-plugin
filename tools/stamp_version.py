@@ -1,15 +1,12 @@
 """把版本號與內容雜湊寫進 meeting-transcript，發版前跑一次：
   python -I -X utf8 tools/stamp_version.py meeting-transcript <版本>
 - scripts/meeting.py 的 VERSION = "<版本>"（check 會印出來）
-- SKILL.md 的「這份說明是 **v<版本>**」和雲端更新程式裡的 TAG、WANT
-WANT 是 SKILL.md 以外所有檔案的內容雜湊（換行一律當 LF 算），雲端任務下載 v<版本> 標籤的檔案後用它核對。
+- SKILL.md 的「這份說明是 **v<版本>**」和雲端取檔程式（mt_get.py）裡的 TAG、FILES
+FILES 是 SKILL.md 以外每個檔案的 sha256（換行一律當 LF 算），雲端任務下載或抄寫後用它逐檔核對。
 用 --check 只檢查、不改檔（build_plugin.py 會這樣呼叫）。"""
 import hashlib, os, re, sys
 
-HASH_NOTE = "CRLF 當 LF；不含 SKILL.md、__pycache__、.pyc"
-
-
-def tree_hash(src):
+def file_hashes(src):
     files = {}
     for d, _, fs in os.walk(src):
         if '__pycache__' in d:
@@ -20,9 +17,14 @@ def tree_hash(src):
             rel = os.path.relpath(os.path.join(d, f), src).replace('\\', '/')
             if rel != 'SKILL.md':
                 files[rel] = open(os.path.join(d, f), 'rb').read()
-    lines = ''.join('%s  %s\n' % (hashlib.sha256(files[k].replace(b'\r\n', b'\n')).hexdigest(), k)
-                    for k in sorted(files))
-    return hashlib.sha256(lines.encode('utf-8')).hexdigest()
+    return {k: hashlib.sha256(files[k].replace(b'\r\n', b'\n')).hexdigest() for k in sorted(files)}
+
+
+def files_block(ver, hs):
+    return 'TAG = "v%s"\nFILES = {\n%s}\n' % (ver, ''.join('    "%s": "%s",\n' % kv for kv in hs.items()))
+
+
+FILES_RE = r'TAG = "v\d+"\nFILES = \{\n(?:    "[^"]+": "[0-9a-f]+",\n)*\}\n'
 
 
 def sub1(pattern, repl, text, what):
@@ -51,27 +53,28 @@ def main():
     if check:
         m = open(mpy, encoding='utf-8').read()
         s = open(skill, encoding='utf-8').read()
-        h = tree_hash(src)
+        s = s.replace('\r\n', '\n')
+        hs = file_hashes(src)
         bad = []
         if 'VERSION = "%s"' % ver not in m:
             bad.append('meeting.py 的 VERSION 不是 %s' % ver)
         if '這份說明是 **v%s**' % ver not in s:
             bad.append('SKILL.md 的版本不是 v%s' % ver)
-        if 'TAG, WANT = "v%s", "%s"' % (ver, h) not in s:
-            bad.append('SKILL.md 的 TAG／WANT 跟內容對不上（應該是 v%s, %s）' % (ver, h))
+        if files_block(ver, hs) not in s:
+            bad.append('SKILL.md 的 TAG／FILES 跟檔案對不上')
         if bad:
             sys.exit('；'.join(bad) + '。先跑 tools/stamp_version.py %s %s' % (src, ver))
-        print('OK v%s %s' % (ver, h))
+        print('OK v%s，%d 個檔案' % (ver, len(hs)))
         return
     rw(mpy, lambda t: sub1(r'(?m)^VERSION = "[^"]*"', 'VERSION = "%s"' % ver, t, 'meeting.py VERSION'))
-    h = tree_hash(src)          # after meeting.py changed
+    hs = file_hashes(src)       # after meeting.py changed
     def fix_skill(t):
         t = sub1(r'這份說明是 \*\*v\d+\*\*', '這份說明是 **v%s**' % ver, t, 'SKILL.md 版本')
-        t = sub1(r'TAG, WANT = "v\d+", "[0-9a-f]*"', 'TAG, WANT = "v%s", "%s"' % (ver, h), t, 'SKILL.md TAG／WANT')
+        t = sub1(FILES_RE, lambda m: files_block(ver, hs), t, 'SKILL.md TAG／FILES')
         t = re.sub(r'`v\d+` 標籤', '`v%s` 標籤' % ver, t)
         return t
     rw(skill, fix_skill)
-    print('v%s %s' % (ver, h))
+    print('v%s，%d 個檔案' % (ver, len(hs)))
 
 
 if __name__ == '__main__':

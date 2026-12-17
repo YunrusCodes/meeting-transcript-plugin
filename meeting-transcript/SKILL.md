@@ -7,17 +7,20 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 你是**跟使用者對話的那一方**。你的工作是問、報價、轉達重點、收勘誤；讀音檔、讀完整逐字稿、呼叫 API 的事交給子代理。這樣對話的上下文只留重點，使用者可以連續處理很多場會議。
 
-所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
+所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`（照「雲端 session」第 9 點下載的，是 `python3 /tmp/meeting-transcript/scripts/meeting.py`）。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
 
-這份說明是 **v22**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
+這份說明是 **v23**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
 - 一樣：照常做。
-- `check` 沒有 `version`，或比這份說明舊：你跑的 `scripts/` 是舊的（例如 Codex 雲端任務在開始時抄了一份外掛，之後外掛才更新）。照「雲端 session」第 9 點換新，換好之前不要轉錄、不要花錢。
+- `check` 沒有 `version`，或比這份說明舊：你跑的 `scripts/` 是舊的（例如 Codex 雲端任務在開始時抄了一份外掛，之後外掛才更新）。照「雲端 session」第 9 點換新。
 - `check` 的比這份說明新：重新讀 `<這個 skill 的資料夾>/SKILL.md`，照新的做。
 
 ## 規矩
 
 - **只用這個外掛裡的 `SKILL.md` 和 `scripts/`**：專案或工作資料夾裡其他的副本（例如 `.meeting-transcript\`、以前留下的 SKILL.md、`transcribe_*.py` 這類自己寫的腳本）都是舊的，不要讀、不要跑。`$MT` 一律指向這個外掛的資料夾。（2026-12-16 Codex 本機：專案裡有 12/8 的舊副本，Codex 照舊副本做事，沒開設定視窗。）
-- **找不到這個外掛的 `scripts/meeting.py` 時**（例如 Antigravity 選了 **Remote** 模式：外掛不會同步到雲端機器，那裡也沒有桌面可以開設定視窗）：請使用者把輸入框上方的「Remote」切回「This Computer」，再叫一次這個技能。**不要叫使用者上傳錄音、貼 SKILL.md 的內容，也不要自己重寫程式。**
+- **找不到這個外掛的 `scripts/meeting.py` 檔案時**：
+  - Codex 雲端任務：外掛的內容只在你的上下文裡，工作區沒有檔案。照「雲端 session」第 9 點從公開 repo 下載同一版。**不要自己把外掛的內容一段一段抄成檔案**。（2026-12-17 Codex 雲端：用 `printf` 分 9 段抄了 15 萬字的 `meeting.py`，只比了字數。）
+  - Antigravity 選了 **Remote** 模式（外掛不會同步到雲端機器，那裡也沒有桌面可以開設定視窗）：請使用者把輸入框上方的「Remote」切回「This Computer」，再叫一次這個技能。
+  - 都**不要叫使用者上傳錄音、貼 SKILL.md 的內容，也不要自己重寫程式。**
 - **只用 `$MT` 的指令和這份說明寫的做法，不要自己發明工具**：不要自己做網頁、上傳頁、分割工具、桌面捷徑、操作介面，或代替設定視窗的畫面；不要自己寫程式去轉錄、切檔、驗證金鑰。碰到這份說明沒寫到的狀況，用一兩句告訴使用者卡在哪裡、有哪些選擇、你建議哪一個，等使用者決定。（2026-12-16 在 Codex 雲端：錄音傳不上去就自己做了上傳分割網頁，設定視窗開不起來就自己做了網頁介面，使用者都不要。）
 - **一場會議用一個完整的音檔轉**：不要把錄音切成好幾段分開轉（發言者會接不起來，一場會變成好幾份逐字稿）。長錄音 `meeting.py` 自己會處理。為了傳送而分段的（`$MT pack` 切的、使用者自己切的），轉錄前一定先用 `$MT join` 接回一個檔。
 - **錄音太大傳不上來，用外掛內建的工具**（見「雲端 session」第 5 點）：`$MT receive` 是上傳錄音的網站（只收錄音，不收金鑰），`$MT pack` 壓縮（還是太大才分段），`$MT join` 接回。不要自己另做。
@@ -157,7 +160,7 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 - `codespaces`：沒有視窗，但 `serve` 的頁面使用者打得開（埠會轉送）。
 
 0. **先建議回自己的電腦轉**（說一次就好）：錄音在使用者自己的電腦上時，用那台電腦上的 Codex 桌面版、Claude 桌面版或 Antigravity 轉最省事：錄音不用上傳、設定視窗直接出現，有 Antigravity 還可以不用金鑰。使用者要繼續在雲端做，就照下面做，不要再勸。
-1. **網路**：`check` 最前面有 `network`、`blocked_by_proxy: true` 時，是雲端環境的網路只放行允許清單上的網址，**不是金鑰的問題**。先停下來告訴使用者，照 `next` 請使用者在環境設定裡放行 `api.elevenlabs.io`、`api.pyannote.ai`（用 Gemini 時加 `generativelanguage.googleapis.com`），約一分鐘後再跑 `check`（不行就開新的 session）。之前不要問其他設定。用 Network secrets 存的金鑰，那個網址不受允許清單限制（見 credentials.md）。
+1. **網路**：`check` 最前面有 `network`、`blocked_by_proxy: true` 時，是雲端環境的網路只放行允許清單上的網址，**不是金鑰的問題**。先停下來告訴使用者，照 `next` 請使用者在環境設定裡放行 `api.elevenlabs.io`、`api.pyannote.ai`、`codeload.github.com`（下載外掛的檔案，見第 9 點；用 Gemini 時加 `generativelanguage.googleapis.com`），約一分鐘後再跑 `check`（不行就開新的 session）。之前不要問其他設定。用 Network secrets 存的金鑰，那個網址不受允許清單限制（見 credentials.md）。
 2. **會議庫**：放在這個 session 的 git repo 裡（預設 `meeting-library/`）。`library` 有 `warn_remote` 時，這個 repo 推不出去，請使用者給一個**私人** repo；不要建議公開 repo。會議庫在 git 裡時，`meeting.py` 會在會議庫放一個 `.gitignore`，原始錄音（`inbox/`）和試聽檔不會 commit，每場會議資料夾裡的 `audio.mp3`（48 kbps，約 22 MB／小時）會跟著 commit，頁面播放靠它。每場做完、收完勘誤、建完聲紋後，**先問使用者**，同意再 commit＋push；session 要結束前沒 push 的，提醒一次。聲紋（`speakers.json`）、常用詞（`vocabulary.json`）、勘誤都在會議庫裡，跟著 repo 保留；選用的聲紋比對模型放在會議庫的 `models/`（28 MB），要跨 session 保留就一起 commit，`pip install sherpa-onnx` 寫進環境的設定腳本。
 3. **金鑰：一定先處理金鑰，再請使用者上傳錄音**（不要等錄音傳上來才說缺金鑰）。
    - **在設定視窗裡貼金鑰**，跟在自己電腦上一樣。`cloud-desktop`：照「每個 session 第一次叫這個技能」開設定視窗（見第 7 點）。`headless`：先請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），**同一個回合接著就跑 `$MT setup`**（不用等使用者回覆「打開了」），它會等桌面出現（最多 3 分鐘）再開視窗。**沒跑過 `setup` 不准說視窗開不了**；`setup` 等不到桌面時，照它的說明請使用者確認桌面打開了，再跑一次。跟使用者說按鈕時照視窗上的字：還沒設好是「開始」，已經設好是「沿用」或「修改設定」，不要自己猜。**不要用網頁、對話或其他方式收金鑰**；`$MT receive` 的網頁只收錄音。
@@ -173,29 +176,49 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 6. **逐字稿頁面**：`cloud-desktop` 時跑 `$MT serve <會議代號>`，頁面會開在雲端桌面的瀏覽器，請使用者在桌面面板看（`opened_on_cloud_desktop` 是 `false` 時照下面做）。其他雲端不能用 `serve`（使用者打不開雲端的 localhost；`codespaces` 例外，它會轉送埠）。有 artifact 發布工具時照「平台差異」發布成 artifact。沒有時，先問使用者，同意後 commit＋push 會議庫，請使用者在自己電腦上 `git pull`，再用桌面端的 `serve` 開。
 7. **設定視窗（`cloud-desktop` 或 `headless`）**：請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），再跑 `$MT setup`（還沒看到桌面時它會等，最多 3 分鐘，`--wait-desktop` 可改）。`setup` 自己會找到那個桌面，不用設 `DISPLAY`；缺 tkinter 或中文字型時，它會說要裝什麼（`python3-tk`、`fonts-noto-cjk`），照著裝好再跑一次。視窗出現後請使用者在面板按下方的「取得控制權」操作。面板一直連不上、或 `setup` 照說明裝了還是開不了：改在對話裡帶，不要自己做替代的畫面。
 8. **平台自己聽寫**：只有模型自己能聽音檔檔案、而且能給每小段的時間時才行。Claude 不能直接聽音檔，雲端 session 也沒有使用者的 Antigravity（antigravity-call 只能在使用者自己的電腦上用），所以 Claude Code 雲端 session 要用金鑰，或匯入別處轉好的結果（見「匯入別處轉好的逐字結果」）。
-9. **版本對不上**（見開頭的「這份說明是 v…」）：先用一句話告訴使用者「這個任務裡的外掛是舊版，我先換成新版」。
-   - 雲端：把下面這段存成 `/tmp/mt_update.py`，跑 `python3 /tmp/mt_update.py <這個 skill 的資料夾>`。它從公開 repo 下載 `v22` 標籤的檔案，核對內容雜湊，對得上才覆蓋這個資料夾。印出 `OK` 後，重新讀這個資料夾的 `SKILL.md`，再跑一次 `check`。
-   - 下載失敗（網路被擋時要放行 `codeload.github.com`）或印出「內容對不上」：不要改用別的網址、別的版本，也不要自己改程式。請使用者開一個新的雲端任務，新任務會拿到新版。
-   - 使用者自己的電腦上：不要覆蓋外掛的檔案。請使用者把 AI 工具切到前景或重開（Codex 會自己更新外掛），再叫一次這個技能。
+9. **取得外掛的檔案**：工作區沒有這個外掛的 `scripts/meeting.py` 檔案（Codex 雲端任務常是這樣），或 `check` 的版本比這份說明舊時，在**雲端**照下面做。換好之前不要轉錄、不要花錢。
+   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v23` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
+   - 下載失敗（網路被擋）：請使用者在環境的網路設定放行 `codeload.github.com`（見第 1 點），之後再跑一次。使用者不想放行時，才把上下文裡的外掛檔案寫到 `/tmp/meeting-transcript/`（`SKILL.md` 不用寫），寫完跑 `python3 /tmp/mt_get.py verify /tmp/meeting-transcript`。**印出 `OK` 才能用**；列出不對或缺少的檔案時，重寫那幾個再核對一次，還是不對就停下來告訴使用者，不要照用。
+   - 印出「內容對不上」：不要改用別的網址、別的版本，也不要自己改程式。告訴使用者，請他開一個新的雲端任務，或在自己的電腦上用。
+   - 使用者自己的電腦上：不要下載、不要覆蓋外掛的檔案。`check` 的版本比這份說明舊時，請使用者把 AI 工具切到前景或重開（Codex 會自己更新外掛），再叫一次這個技能。
 
 ```python
 import hashlib, io, sys, urllib.request, zipfile
 from pathlib import Path
-TAG, WANT = "v22", "fa478e28a2ad95d3a6d294c03a3a1d95b4fe0191d88ad4072bfc0c730ef99420"
-dest = Path(sys.argv[1])
-url = "https://codeload.github.com/YunrusCodes/meeting-transcript-plugin/zip/refs/tags/" + TAG
-z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url, timeout=120).read()))
-pre = z.namelist()[0].split("/")[0] + "/meeting-transcript/"
-files = {n[len(pre):]: z.read(n) for n in z.namelist() if n.startswith(pre) and not n.endswith("/")}
-lines = "".join("%s  %s\n" % (hashlib.sha256(files[k].replace(b"\r\n", b"\n")).hexdigest(), k)
-                for k in sorted(files) if k != "SKILL.md")
-got = hashlib.sha256(lines.encode("utf-8")).hexdigest()
-if got != WANT:
-    sys.exit("內容對不上（%s），不要用" % got)
-for k, b in files.items():
-    (dest / k).parent.mkdir(parents=True, exist_ok=True)
-    (dest / k).write_bytes(b)
-print("OK", TAG, len(files), "個檔案")
+TAG = "v23"
+FILES = {
+    "assets/transcript.html": "e7c020dc912150e89633660069f9549141d75a7cbef92d961814ee160ca0c7a8",
+    "references/credentials.md": "f05fca39d062c51260f78f9f610063986a41459c271011d964aa504e2126f5c6",
+    "references/review.md": "7e6a5930d1e098048a7d625e87f4c9219d001b1a0c4a636f6f949af7eb921623",
+    "references/summary.md": "3466364d41a6c0d2e010f4cc159cf95fb4f626e0a2840289a91263c179e788d9",
+    "references/worker.md": "bbcfbd0274b665fdd46dca78e88d7e9ccfcbf9f45aa5ebf61e1136a054b3eb45",
+    "scripts/meeting.py": "e081df1a9c2d0660423ccd9553ecff1f53f548b965a0a2bf165f43fe74b5504c",
+    "scripts/s2tw/LICENSE.txt": "eb818ec79475e13f3bc26dd989ff7d41dc354625fbdbba3d9c75753557301cd6",
+    "scripts/s2tw/NOTICE.txt": "68284d7ff4098d295f27de91ef11770d2e798c4fd386cc2af9f0ca46eb2a7f83",
+    "scripts/s2tw/STCharacters.txt": "9207708da9f2e2a248f39c457b2fccad26ec42e7efaf47a860e6900464f4cac5",
+    "scripts/s2tw/STPhrases.txt": "a4de4d2471f73cdb7e5b1b22920139aa4e4bbb1ebeea8f1fc341f988aa75c586",
+    "scripts/s2tw/TWVariants.txt": "30e6f8395edbfdd74e293fd8b9c62105d787c849fbb208d2a7832eac696734d7",
+}
+def sha(b):
+    return hashlib.sha256(b.replace(b"\r\n", b"\n")).hexdigest()
+mode, dest = sys.argv[1], Path(sys.argv[2])
+if mode == "download":
+    url = "https://codeload.github.com/YunrusCodes/meeting-transcript-plugin/zip/refs/tags/" + TAG
+    z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url, timeout=120).read()))
+    pre = z.namelist()[0].split("/")[0] + "/meeting-transcript/"
+    got = {n[len(pre):]: z.read(n) for n in z.namelist() if n[len(pre):] in FILES and n.startswith(pre)}
+    bad = [k for k in FILES if k not in got or sha(got[k]) != FILES[k]]
+    if bad:
+        sys.exit("內容對不上，不要用：" + "、".join(bad))
+    for k, b in got.items():
+        (dest / k).parent.mkdir(parents=True, exist_ok=True)
+        (dest / k).write_bytes(b)
+    print("OK", TAG, len(got), "個檔案，放在", dest)
+else:
+    bad = [k for k in FILES if not (dest / k).is_file() or sha((dest / k).read_bytes()) != FILES[k]]
+    if bad:
+        sys.exit("這些檔案不對或缺少，不要用：" + "、".join(bad))
+    print("OK", TAG, "全部對得上")
 ```
 
 ## 平台差異

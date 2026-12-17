@@ -31,7 +31,7 @@ python -I -X utf8 tools/build_plugin.py meeting-transcript dist <版本>
 - `dist/meeting-transcript-plugin_v<版本>.zip`：外掛格式，上傳到 Claude 的 plugin 用這個。
 - `dist/meeting-transcript_v<版本>.zip`：單一 skill 格式，給「上傳 skill」的地方用。
 
-commit 之後要打上同名標籤 `v<版本>` 並推上去：已經開著的雲端任務會從這個標籤下載同一版的檔案，並用 SKILL.md 裡的雜湊核對。
+commit 之後要打上同名標籤 `v<版本>` 並推上去：已經開著的雲端任務會從這個標籤下載同一版的檔案，並用 SKILL.md 裡每個檔案的雜湊核對。
 
 打包檔不放進 repo（`dist/` 不追蹤）。帳號上的外掛由使用者自己上傳更新。
 
