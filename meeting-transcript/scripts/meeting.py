@@ -53,7 +53,7 @@ CREDITS_SETTLE_SECONDS = 90      # the account's usage counter updates a little 
 PA_EUR_PER_HOUR = 0.112          # pyannoteAI Developer plan, precision-3
 VOICEPRINT_EUR = 0.015           # unlabeled on the pricing page; best reading
 MATCH_THRESHOLD = 50             # pyannoteAI's suggested starting point (0-100)
-VERSION = "26"                 # set by tools/stamp_version.py; check prints it
+VERSION = "27"                 # set by tools/stamp_version.py; check prints it
 REVIEWED = "2026-12-08"           # last check for better models (references/review.md)
 REVIEW_EVERY_DAYS = 120
 LOW_LOGPROB = -1.0               # below this (p < 0.37) a word is marked as unsure
@@ -341,6 +341,31 @@ def api_error(service, status, body) -> str:
 
 # ---------- audio ----------
 
+SHARED_BIN = Path.home() / ".meeting-transcript" / "bin"   # share-ffmpeg puts a copy here, one per computer
+
+
+def winget_folders():
+    """winget: per-user under LOCALAPPDATA, machine-wide (--scope machine) under Program Files."""
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    progfiles = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    return local / "Microsoft" / "WinGet", progfiles / "WinGet"
+
+
+def winget_blocked() -> bool:
+    """A sandbox keeps us out of winget's folder. Codex on Windows lets its sandbox user read the rest of
+    LOCALAPPDATA, but winget's folder does not inherit those permissions (checked 2026-12-24)."""
+    if os.name != "nt":
+        return False
+    for winget in winget_folders():
+        try:
+            os.listdir(winget)
+        except PermissionError:
+            return True
+        except OSError:
+            pass
+    return False
+
+
 def ffmpeg_candidates():
     """Folders where ffmpeg is often installed but not on PATH (e.g. winget installs seen only by new shells,
     or an agent sandbox with a shorter PATH). FFMPEG_DIR wins when set."""
@@ -349,10 +374,8 @@ def ffmpeg_candidates():
     if os.name != "nt":
         yield from (Path("/opt/homebrew/bin"), Path("/usr/local/bin"), Path("/usr/bin"))
         return
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     progfiles = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-    # winget: per-user under LOCALAPPDATA, machine-wide (--scope machine) under Program Files
-    for winget in (local / "Microsoft" / "WinGet", progfiles / "WinGet"):
+    for winget in winget_folders():
         yield winget / "Links"
         try:  # agent sandboxes (e.g. Codex on Windows) may deny reading these folders
             yield from sorted((winget / "Packages").glob("*FFmpeg*/*/bin"), reverse=True)
@@ -363,6 +386,7 @@ def ffmpeg_candidates():
         yield Path(base) / "ffmpeg" / "bin"
     yield Path.home() / "scoop" / "shims"
     yield Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "chocolatey" / "bin"
+    yield SHARED_BIN   # last: outside a sandbox the installed one is used, and it gets updates
 
 
 def find_ffmpeg():
@@ -381,11 +405,46 @@ def find_ffmpeg():
     return None
 
 
+FFMPEG_BLOCKED = ("AI 工具的沙箱讀不到 winget 的資料夾，ffmpeg 可能已經裝在裡面。不要下載、不要重裝：先問使用者可不可以複製一份"
+                  "（約 300 MB，每台電腦只要一次），同意後在沙箱外跑 $MT share-ffmpeg，再回沙箱裡跑 check")
+
+
 def need_ffmpeg():
     if not find_ffmpeg():
+        if winget_blocked():
+            die("找不到 ffmpeg。" + FFMPEG_BLOCKED)
         die("需要 ffmpeg（PATH 和常見的安裝位置都找不到）。macOS：brew install ffmpeg；"
             "Windows：winget install Gyan.FFmpeg；Linux：apt-get install ffmpeg。"
             "已經裝在別的地方：設環境變數 FFMPEG_DIR=<ffmpeg.exe 所在的資料夾>")
+
+
+def cmd_share_ffmpeg(args):
+    """Copy the installed ffmpeg/ffprobe to SHARED_BIN, which a sandbox can read. Run outside the sandbox."""
+    src = find_ffmpeg()
+    if not src:
+        need_ffmpeg()
+    src = Path(src)
+    if src.resolve() == SHARED_BIN.resolve():
+        out({"dir": str(SHARED_BIN), "copied": False, "note": "已經在用這一份"})
+        return
+    exe = ".exe" if os.name == "nt" else ""
+    files = [(src / f"{n}{exe}").resolve() for n in ("ffmpeg", "ffprobe")]   # resolve: winget's Links are symlinks
+    size = sum(f.stat().st_size for f in files)
+    try:
+        SHARED_BIN.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(SHARED_BIN).free < size + (500 << 20):
+            die(f"磁碟空間不夠：要複製 {size / 1e6:.0f} MB，還要留 500 MB")
+        for f, name in zip(files, ("ffmpeg", "ffprobe")):
+            tmp = SHARED_BIN / f"{name}{exe}.tmp"
+            try:
+                shutil.copyfile(f, tmp)
+                tmp.chmod(0o755)
+                tmp.replace(SHARED_BIN / f"{name}{exe}")
+            finally:
+                tmp.unlink(missing_ok=True)
+    except OSError as e:
+        die(f"複製到 {SHARED_BIN} 失敗：{e}。這個指令要在沙箱外跑")
+    out({"dir": str(SHARED_BIN), "copied": True, "from": str(src), "mb": round(size / 1e6)})
 
 
 def ffprobe(path: Path) -> dict:
@@ -508,6 +567,7 @@ def cmd_check(args):
     load_dotenv()
     ff = find_ffmpeg()
     report = {"ffmpeg": {"ok": True, "dir": ff} if ff else
+              {"ok": False, "why": "沙箱讀不到 winget 的資料夾", "install": FFMPEG_BLOCKED} if winget_blocked() else
               {"ok": False, "why": "PATH 和常見的安裝位置都找不到 ffmpeg／ffprobe",
                "install": ("Windows：winget install Gyan.FFmpeg；已經裝在別處就設 FFMPEG_DIR" if os.name == "nt" else
                            "macOS：brew install ffmpeg" if sys.platform == "darwin" else
@@ -3251,6 +3311,8 @@ def main():
     ap.add_argument("--library", help="會議庫資料夾（預設 ./meeting-library 或 $MEETING_LIBRARY）；放在子指令前後都可以")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check").set_defaults(fn=cmd_check)
+    sub.add_parser("share-ffmpeg", help="把已安裝的 ffmpeg 複製到沙箱讀得到的地方（在沙箱外跑，每台電腦一次）"
+                   ).set_defaults(fn=cmd_share_ffmpeg)
     p = sub.add_parser("probe"); p.add_argument("audio"); p.add_argument("--engine", choices=sorted(ENGINES))
     p.set_defaults(fn=cmd_probe)
     p = sub.add_parser("transcribe"); p.add_argument("audio"); p.add_argument("--date", required=True)

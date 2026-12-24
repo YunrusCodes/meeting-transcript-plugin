@@ -9,7 +9,7 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`（照「雲端 session」第 9 點下載的，是 `python3 /tmp/meeting-transcript/scripts/meeting.py`）。`--library <會議庫>` 放在子指令前面或後面都可以。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
 
-這份說明是 **v26**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
+這份說明是 **v27**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
 - 一樣：照常做。
 - `check` 沒有 `version`，或比這份說明舊：你跑的 `scripts/` 是舊的（例如 Codex 雲端任務在開始時抄了一份外掛，之後外掛才更新）。照「雲端 session」第 9 點換新。
 - `check` 的比這份說明新：重新讀 `<這個 skill 的資料夾>/SKILL.md`，照新的做。
@@ -64,7 +64,7 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
    - `ready` 是 `false`：照輸出說還缺什麼，問使用者卡在哪裡，在對話裡照 references/credentials.md 一次只講一步。
    - `closed_by` 是 `timeout`，或 `interacted` 是 `false`：使用者可能根本沒看到視窗（例如沙箱擋住、開在別的桌面）。問使用者有沒有看到；沒有就改在對話裡帶，不要一直重開，也不要繞過沙箱。
    - 視窗選了 Antigravity 聽寫，但 `antigravity` 是 `false`：你自己不是 Antigravity，而這台電腦的 agy 還沒裝或還沒登入。照 antigravity-call 的「確認環境」帶使用者裝好、登入（安裝前先徵求同意），或請使用者改選別的方式。
-5. **ffmpeg**：`check` 的 `ffmpeg` 是 `ok: false` 時，告訴使用者要裝 ffmpeg（`install` 寫了指令），裝好後再跑一次。`meeting.py` 會自己找 PATH 和常見的安裝位置（例如 winget 裝的、`C:\Program Files\ffmpeg\bin`），所以「這台電腦有裝，但目前的環境找不到」通常不用處理；真的找不到但使用者知道裝在哪，設環境變數 `FFMPEG_DIR=<ffmpeg.exe 所在的資料夾>`，不要自己到處搜尋磁碟或改用 WSL。**Windows 上的 Codex**：它的沙箱讀不到 `%LOCALAPPDATA%`（winget 預設把 ffmpeg 裝在那裡），所以使用者明明裝了，Codex 還是會找不到。請使用者改裝在 `C:\Program Files` 底下（以系統管理員執行 `winget install Gyan.FFmpeg --scope machine`；這個做法還沒實際驗證過 Codex 讀不讀得到，裝好後讓 Codex 跑一次 `check` 確認），或把 `ffmpeg.exe`、`ffprobe.exe` 複製到會議庫底下的 `tools\`，再設 `FFMPEG_DIR` 指向那裡。
+5. **ffmpeg**：`check` 的 `ffmpeg` 是 `ok: false` 時，告訴使用者要裝 ffmpeg（`install` 寫了指令），裝好後再跑一次。`meeting.py` 會自己找 PATH 和常見的安裝位置（例如 winget 裝的、`C:\Program Files\ffmpeg\bin`），所以「這台電腦有裝，但目前的環境找不到」通常不用處理；真的找不到但使用者知道裝在哪，設環境變數 `FFMPEG_DIR=<ffmpeg.exe 所在的資料夾>`，不要自己到處搜尋磁碟或改用 WSL。**Windows 上的 Codex**：它的沙箱讀不到 winget 的資料夾（`%LOCALAPPDATA%\Microsoft\WinGet`），所以使用者明明裝了，沙箱裡還是找不到；這時 `check` 的 `why` 會寫「沙箱讀不到 winget 的資料夾」。先問使用者可不可以把 ffmpeg 複製一份到 `~/.meeting-transcript/bin`（約 300 MB，每台電腦只要一次），同意後在沙箱外跑 `$MT share-ffmpeg`（Codex：要求提升權限執行），再回沙箱裡跑 `check` 確認；之後自動找得到，不用設環境變數。使用者不同意時，要用 ffmpeg 的指令改成一律在沙箱外跑。`share-ffmpeg` 說找不到 ffmpeg，才是真的還沒裝。**不管哪個平台，都不要自己從網路（npm、pip、GitHub 等）下載 ffmpeg**，要裝就照 `install` 的指令，先問使用者。
 6. 輸出有 `review_due` 時，告訴使用者這個 skill 選用的模型已經很久沒檢查，問要不要先照 [references/review.md](references/review.md) 查一次（只查資料、不花錢）；使用者說不用就繼續。
 7. `check` 的 `voice_model`（選用的聲紋比對模型）**第一次設定時不要提**：它只影響頁面上的發言者比對，不影響轉文字。等第一場逐字稿做完再說（見「轉一場會議」第 8 步）。
 
@@ -178,7 +178,7 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 7. **設定視窗（`cloud-desktop` 或 `headless`）**：請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），再跑 `$MT setup`（還沒看到桌面時它會等，最多 3 分鐘，`--wait-desktop` 可改）。`setup` 自己會找到那個桌面，不用設 `DISPLAY`；缺 tkinter 或中文字型時，它會說要裝什麼（`python3-tk`、`fonts-noto-cjk`），照著裝好再跑一次。視窗出現後請使用者在面板按下方的「取得控制權」操作。面板一直連不上、或 `setup` 照說明裝了還是開不了：改在對話裡帶，不要自己做替代的畫面。
 8. **平台自己聽寫**：只有模型自己能聽音檔檔案、而且能給每小段的時間時才行。Claude 不能直接聽音檔，雲端 session 也沒有使用者的 Antigravity（antigravity-call 只能在使用者自己的電腦上用），所以 Claude Code 雲端 session 要用金鑰，或匯入別處轉好的結果（見「匯入別處轉好的逐字結果」）。
 9. **取得外掛的檔案**：工作區沒有這個外掛的 `scripts/meeting.py` 檔案（Codex 雲端任務常是這樣），或 `check` 的版本比這份說明舊時，在**雲端**照下面做。換好之前不要轉錄、不要花錢。
-   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v26` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
+   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v27` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
    - 下載失敗（網路被擋）：請使用者在環境的網路設定放行 `codeload.github.com`（見第 1 點），之後再跑一次。使用者不想放行時，才把上下文裡的外掛檔案寫到 `/tmp/meeting-transcript/`（`SKILL.md` 不用寫），寫完跑 `python3 /tmp/mt_get.py verify /tmp/meeting-transcript`。**印出 `OK` 才能用**；列出不對或缺少的檔案時，重寫那幾個再核對一次，還是不對就停下來告訴使用者，不要照用。
    - 印出「內容對不上」：不要改用別的網址、別的版本，也不要自己改程式。告訴使用者，請他開一個新的雲端任務，或在自己的電腦上用。
    - 使用者自己的電腦上：不要下載、不要覆蓋外掛的檔案。`check` 的版本比這份說明舊時，請使用者把 AI 工具切到前景或重開（Codex 會自己更新外掛），再叫一次這個技能。
@@ -186,14 +186,14 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 ```python
 import hashlib, io, sys, urllib.request, zipfile
 from pathlib import Path
-TAG = "v26"
+TAG = "v27"
 FILES = {
     "assets/transcript.html": "a011f9d9bef507a948b6b387f45ef08f2f59d28c83a79d62f02d48e1dfe5a42a",
     "references/credentials.md": "f05fca39d062c51260f78f9f610063986a41459c271011d964aa504e2126f5c6",
     "references/review.md": "7e6a5930d1e098048a7d625e87f4c9219d001b1a0c4a636f6f949af7eb921623",
     "references/summary.md": "f8f0675082bc90a8515bbce47c0b48dfd2ad47770ff366fb7f4dcb8aae8258c8",
     "references/worker.md": "383dfb3575d731598632f87ad50071d628820a6be7e83daad4b03222861e0d70",
-    "scripts/meeting.py": "36fba88477be96e975eafc0dae2e84c40fd9f482858f6ed0e68a17de0087d37b",
+    "scripts/meeting.py": "1bf255acdacf07396310f5b3d1b16406c52e9e29aee711a0b60283675dff7c70",
     "scripts/s2tw/LICENSE.txt": "eb818ec79475e13f3bc26dd989ff7d41dc354625fbdbba3d9c75753557301cd6",
     "scripts/s2tw/NOTICE.txt": "68284d7ff4098d295f27de91ef11770d2e798c4fd386cc2af9f0ca46eb2a7f83",
     "scripts/s2tw/STCharacters.txt": "9207708da9f2e2a248f39c457b2fccad26ec42e7efaf47a860e6900464f4cac5",
