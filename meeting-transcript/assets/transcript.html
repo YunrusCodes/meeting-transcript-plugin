@@ -82,6 +82,18 @@
   dialog::backdrop { background:rgba(0,0,0,.35); }
   .sum h3 { font-size:16px; margin:16px 0 4px; }
   .sum ul { margin:0; padding-left:22px; }
+  .sum li.src { list-style:none; position:relative; }
+  .src-play { position:absolute; left:-26px; top:2px; width:24px; height:24px; padding:0; display:grid; place-items:center; background:none; border:0; border-radius:6px; color:var(--accent); cursor:pointer; }
+  .src-play:hover { background:var(--card); }
+  .src-play svg { width:12px; height:12px; fill:currentColor; }
+  .sum li.on { background:var(--hl); border-radius:4px; }
+  #clip { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:5; width:min(560px, calc(100vw - 32px)); background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.35); padding:10px 14px 12px; }
+  #clip[hidden] { display:none; }
+  #clip .vphead { align-items:start; }
+  #clip .vphead button, #sum .vphead button { flex:none; white-space:nowrap; }
+  #clipText { font-size:14px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #clipAudio { width:100%; height:40px; display:block; margin:8px 0 4px; }
+  #sum.clipping #sumBody { padding-bottom:150px; }
   .sum .warn { background:var(--hl); border-radius:6px; padding:4px 8px; font-size:13px; }
   .vphead { display:flex; justify-content:space-between; align-items:center; gap:12px; }
   .vpchart svg { width:100%; height:auto; display:block; margin-top:8px; }
@@ -107,6 +119,7 @@
     <label id="altBox" hidden><input type="checkbox" id="onlyAlt"> 只看兩家說法不同的句子<span id="altCount"></span></label>
     <button class="plain" id="sumOpen" type="button">檢視摘要</button>
     <button class="plain" id="vpOpen" type="button">檢視語音特徵</button>
+    <button class="plain" id="txCopy" type="button" aria-live="polite">複製逐字稿</button>
     <span class="hint"><mark style="background:var(--low)">底色</mark> 辨識沒把握的詞</span>
   </div>
   <div class="people" id="people"></div>
@@ -129,8 +142,18 @@
   <textarea id="dump" readonly></textarea>
 </footer>
 <dialog id="sum">
-  <div class="vphead"><strong>會議摘要</strong><button class="plain" id="sumClose" type="button">關閉</button></div>
+  <div class="vphead"><strong>會議摘要</strong><span class="row"><button class="plain" id="sumCopy" type="button" aria-live="polite">複製摘要</button><button class="plain" id="sumClose" type="button">關閉</button></span></div>
   <div class="sum" id="sumBody"></div>
+  <div id="clip" role="region" aria-label="錄音來源" hidden>
+    <div class="vphead"><span id="clipText"></span><button class="plain" id="clipClose" type="button">關閉</button></div>
+    <audio id="clipAudio" controls></audio>
+    <div class="hint" id="clipInfo"></div>
+  </div>
+</dialog>
+<dialog id="tx">
+  <div class="vphead"><strong id="txTitle">複製逐字稿</strong><button class="plain" id="txClose" type="button">關閉</button></div>
+  <p class="hint">無法自動複製。文字已全選，請按 Ctrl+C（Mac 按 ⌘C）複製</p>
+  <textarea id="txDump" readonly style="width:100%;height:50vh;box-sizing:border-box;background:none;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit"></textarea>
 </dialog>
 <dialog id="vp">
   <div class="vphead"><strong>語音特徵</strong><button class="plain" id="vpClose" type="button">關閉</button></div>
@@ -377,6 +400,31 @@ $("#copy").addEventListener("click", async () => {
 });
 $("#clear").addEventListener("click", () => { pending = []; save(); });
 
+// Copy the whole transcript as plain text: always every sentence, whatever filter is on, in the version being
+// viewed (corrected / as recognized). A "speaker time" line starts each turn, and again after a minute of one speaker.
+function transcriptText() {
+  const out = [[D.meeting.date, D.meeting.title].filter(Boolean).join(" ")];
+  let who = null, since = 0;
+  for (const s of D.sentences) {
+    if (s.speaker !== who || s.start - since >= 60) {
+      who = s.speaker; since = s.start;
+      out.push("", `${nameOf(who)} ${fmt(s.start)}`);
+    }
+    out.push((view === "raw" && s.orig !== undefined ? s.orig : s.text)
+      + (s.garbage ? "（疑似假字）" : "") + (s.note ? `（註記：${s.note}）` : ""));
+  }
+  return out.join("\n") + "\n";
+}
+async function copyText(b, label, text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { $("#txTitle").textContent = label; $("#txDump").value = text; $("#tx").showModal(); $("#txDump").focus(); $("#txDump").select(); return; }
+  b.textContent = "已複製";
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => { b.textContent = label; }, 2000);
+}
+$("#txClose").addEventListener("click", () => $("#tx").close());
+$("#txCopy").addEventListener("click", () => copyText($("#txCopy"), "複製逐字稿", transcriptText()));
+
 // Jumping to a sentence is the core of checking a transcript, and it breaks in three common ways:
 // a server without Range requests (python -m http.server) makes Chrome snap back to 0, setting
 // currentTime before metadata is ignored, and play() can be refused. So: load the whole file into a
@@ -555,21 +603,81 @@ function paint(canvas, spec, color) {  // spectrogram 0–4 kHz, the speaker's c
 }
 
 // ---------- summary ----------
-// summary.md is written by the agent in a fixed shape: a **bold topic** line, then "- " bullets.
+// summary.md is written by the agent in a fixed shape: a **bold topic** line, then "- " bullets. A bullet may end
+// with where it was said, {3:12-3:40, 13:53-14:10}: it gets a play button for just those parts of the recording.
+const SRC = /\s*\{(\d[\d:]*-\d[\d:]*(?:\s*,\s*\d[\d:]*-\d[\d:]*)*)\}\s*$/;
+const secs = (t) => t.split(":").reduce((a, x) => a * 60 + +x, 0);
+const summaryPlain = (md) => md.split(/\r?\n/).map((l) => l.replace(SRC, "")).join("\n").trim() + "\n";
 function summaryHtml(md) {
   const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   let h = "", open = false;
   for (const raw of md.split(/\r?\n/)) {
     const line = raw.trim();
     const item = line.match(/^[-*]\s+(.*)$/), head = line.match(/^\*\*(.+)\*\*$/);
-    if (item) { if (!open) { h += "<ul>"; open = true; } h += `<li>${inline(item[1])}</li>`; continue; }
+    if (item) {
+      if (!open) { h += "<ul>"; open = true; }
+      const src = item[1].match(SRC), text = item[1].replace(SRC, "");
+      h += src ? `<li class="src"><button class="src-play" type="button" data-src="${esc(src[1])}" title="聽這一條的錄音來源" aria-label="聽這一條的錄音來源"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z"/></svg></button>${inline(text)}</li>` : `<li>${inline(text)}</li>`;
+      continue;
+    }
     if (open) { h += "</ul>"; open = false; }
     if (head) h += `<h3>${esc(head[1])}</h3>`;
     else if (line) h += `<p>${inline(line)}</p>`;
   }
   return h + (open ? "</ul>" : "");
 }
+// Cut the given parts out of the MP3 and join them into one short MP3. The file is constant-bitrate, so bytes ∝ time;
+// each cut is moved to the next frame header (same first three bytes, padding bit aside) so the joins decode cleanly.
+async function cutAudio(ranges) {
+  const total = player.duration, bps = audioBlob.size / total, head = new Uint8Array(await audioBlob.slice(0, 65536).arrayBuffer());
+  let p = head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33 ? 10 + (head[6] << 21 | head[7] << 14 | head[8] << 7 | head[9]) : 0;
+  while (p < head.length - 4 && !(head[p] === 0xff && (head[p + 1] & 0xe0) === 0xe0)) p++;
+  const h1 = head[p + 1], h2 = head[p + 2] & 0xfd, parts = [];
+  const frameAt = async (byte) => {
+    const from = Math.max(p, Math.floor(byte)), b = new Uint8Array(await audioBlob.slice(from, from + 4096).arrayBuffer());
+    for (let i = 0; i < b.length - 2; i++) if (b[i] === 0xff && b[i + 1] === h1 && (b[i + 2] & 0xfd) === h2) return from + i;
+    return Math.min(from, audioBlob.size);
+  };
+  for (const [a, b] of ranges) parts.push(audioBlob.slice(await frameAt(Math.max(0, a - 0.3) * bps), await frameAt(Math.min(total, b + 0.3) * bps)));
+  return new Blob(parts, { type: "audio/mpeg" });
+}
+const clipAudio = $("#clipAudio");
+let clipUrl = "";
+function closeClip() {
+  clipAudio.pause(); clipAudio.removeAttribute("src"); clipAudio.load();
+  if (clipUrl) URL.revokeObjectURL(clipUrl);
+  clipUrl = ""; $("#clip").hidden = true; $("#sum").classList.remove("clipping");
+  document.querySelectorAll("#sumBody li.on").forEach((l) => l.classList.remove("on"));
+}
+$("#sumBody").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-src]");
+  if (!b) return;
+  closeClip();
+  const li = b.closest("li"), ranges = b.dataset.src.split(",").map((r) => r.trim().split("-").map(secs));
+  li.classList.add("on");
+  $("#clipText").textContent = li.textContent;
+  $("#clip").hidden = false; $("#sum").classList.add("clipping");
+  const ready = audioBlob && player.duration;
+  clipAudio.hidden = !ready;
+  if (!ready) {
+    $("#clipInfo").textContent = audioFailed ? "無法剪輯：這一頁是直接開啟的檔案，請用本機伺服器開啟" : "錄音尚未載入完成，請稍後再按一次";
+    return;
+  }
+  $("#clipInfo").textContent = "錄音來源 " + ranges.map(([a, z]) => `${fmt(a)}–${fmt(z)}`).join("、");
+  player.pause();
+  const cut = await cutAudio(ranges);
+  if (!li.classList.contains("on")) return;  // closed, or another one was pressed, while cutting
+  clipUrl = URL.createObjectURL(cut);
+  clipAudio.src = clipUrl;
+  clipAudio.play().catch(() => {});  // refused autoplay: the player is there to press
+});
+$("#clipClose").addEventListener("click", closeClip);
+player.addEventListener("play", () => clipAudio.pause());
+$("#sum").addEventListener("close", closeClip);
 $("#sumClose").addEventListener("click", () => $("#sum").close());
+$("#sumCopy").hidden = !D.summary;
+$("#sumCopy").addEventListener("click", () => copyText($("#sumCopy"), "複製摘要",
+  [D.meeting.date, D.meeting.title].filter(Boolean).join(" ") + "\n\n" + summaryPlain(D.summary.text)));
 $("#sumOpen").addEventListener("click", () => {
   const sm = D.summary;
   $("#sumBody").innerHTML = !sm ? `<p class="hint">尚未產生摘要。請在對話裡請 AI 寫這場會議的摘要。</p>`

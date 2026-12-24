@@ -1188,6 +1188,9 @@ def to_taiwan(text: str) -> str:
                     m[k] = v.split(" ")[0]
             return m
         phrases, chars, tw = load("STPhrases.txt"), load("STCharacters.txt"), load("TWVariants.txt")
+        phrases.pop("是只", None)  # 是只→是隻 turned 可能是只有 into 可能是隻有; 是只有／是只要 is far more common
+        for v in list(phrases.values()):  # words already in Traditional stay as they are: 干擾, 系統, 觀念
+            phrases.setdefault(v, v)
         _S2TW = (phrases, chars, tw, max(map(len, phrases)))
     phrases, chars, tw, longest = _S2TW
     out, i = [], 0
@@ -1202,6 +1205,20 @@ def to_taiwan(text: str) -> str:
             out.append(chars.get(text[i], text[i]))
             i += 1
     return "".join(tw.get(c, c) for c in "".join(out)).replace("臺", "台")
+
+
+_SIMPLIFIED = None
+
+
+def simplified_chars(text: str) -> int:
+    """How many characters exist only in simplified writing (干, 系, 只 are used in both, so they don't count)."""
+    global _SIMPLIFIED
+    if _SIMPLIFIED is None:
+        rows = [line.split("\t", 1) for line in (Path(__file__).parent / "s2tw" / "STCharacters.txt")
+                .read_text("utf-8").splitlines() if "\t" in line]
+        both = {c for _, v in rows for c in v.split(" ")}
+        _SIMPLIFIED = {k for k, _ in rows if k not in both}
+    return sum(c in _SIMPLIFIED for c in text)
 
 
 def sentences(d: Path):
@@ -1228,12 +1245,15 @@ def sentences(d: Path):
         elif cur is not None:  # spacing
             cur["text"] += w.get("text", "")
     lang = (read_json(d / "stt.json", {})["response"].get("language_code") or "").lower()
+    # A transcript that is already Traditional (Antigravity writes it) must not be converted again: 你系統 → 你係統
+    whole = "".join(s["text"] for s in out_)
+    trad = simplified_chars(whole) < 0.01 * len(whole)
     for s in out_:
         lead = len(s["text"]) - len(s["text"].lstrip())
         s["text"] = s["text"].strip()
         s["low"] = [[a - lead, b - lead] for a, b in s["low"]]
         if lang in CHINESE:  # Scribe writes Chinese in simplified characters; readers here use Taiwan's
-            s["text"] = to_taiwan(s["text"])
+            s["text"] = s["text"].replace("臺", "台") if trad and not simplified_chars(s["text"]) else to_taiwan(s["text"])
     return out_, match, conf
 
 
@@ -3098,12 +3118,43 @@ def errata_digest(d: Path) -> str:
     return hashlib.sha256(json.dumps(errata, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def summary_sources(text: str, duration: float):
+    """Check the {3:12-3:40, 13:53-14:10} at the end of each bullet (the parts of the recording it came from).
+    Returns (problems, bullets without a source)."""
+    def secs(t):
+        n = 0
+        for x in t.split(":"):
+            n = n * 60 + int(x)
+        return n
+    bad, missing = [], 0
+    for line in text.splitlines():
+        line = line.strip()
+        if not re.match(r"[-*]\s", line):
+            continue
+        m = re.search(r"\{([^{}]*)\}$", line)
+        if not m:
+            missing += 1
+            continue
+        for part in m.group(1).split(","):
+            r = re.fullmatch(r"\s*(\d+(?::\d{1,2}){1,2})-(\d+(?::\d{1,2}){1,2})\s*", part)
+            if not r:
+                bad.append(f"看不懂時間「{part.strip()}」：{line[:40]}")
+            elif not secs(r.group(1)) < secs(r.group(2)) <= duration + 5:
+                bad.append(f"時間不對或超過錄音長度「{part.strip()}」：{line[:40]}")
+    return bad, missing
+
+
 def cmd_set_summary(args):
     lib = library(args)
     d = meeting_dir(lib, args.meeting)
     text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text("utf-8-sig")
     if not text.strip():
         die("摘要是空的。")
+    bad, missing = summary_sources(text, read_json(d / "meta.json", {}).get("duration_min", 0) * 60)
+    if bad:
+        die("摘要沒有存，錄音來源的時間有問題：\n" + "\n".join(bad))
+    if missing:
+        print(f"注意：{missing} 條沒有錄音來源，頁面上不會有播放按鈕（格式見 references/summary.md）", file=sys.stderr)
     (d / "summary.md").write_text(text.strip() + "\n", "utf-8")
     meta = read_json(d / "meta.json", {})
     meta["summary_errata"] = errata_digest(d)
