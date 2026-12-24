@@ -9,7 +9,7 @@ description: 把會議錄音或錄影轉成逐字稿，是整理會議的第一�
 
 所有動作都透過 `scripts/meeting.py`（只用 Python 標準函式庫＋ffmpeg）。下面的 `$MT` 代表 `python3 <這個 skill 的資料夾>/scripts/meeting.py`（照「雲端 session」第 9 點下載的，是 `python3 /tmp/meeting-transcript/scripts/meeting.py`）。`--library <會議庫>` 放在子指令前面或後面都可以。`python3`、`python` 都不能用時（Windows 上的 `python` 常是微軟商店的空殼），直接用平台自己附的 Python，不要一個一個去找：Codex 是 `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`。
 
-這份說明是 **v25**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
+這份說明是 **v26**。`check` 輸出的第一個欄位 `version` 要跟它一樣：
 - 一樣：照常做。
 - `check` 沒有 `version`，或比這份說明舊：你跑的 `scripts/` 是舊的（例如 Codex 雲端任務在開始時抄了一份外掛，之後外掛才更新）。照「雲端 session」第 9 點換新。
 - `check` 的比這份說明新：重新讀 `<這個 skill 的資料夾>/SKILL.md`，照新的做。
@@ -178,7 +178,7 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 7. **設定視窗（`cloud-desktop` 或 `headless`）**：請使用者打開平台的桌面面板（Codex 雲端：對話右上角的「摘要」按鈕（分享按鈕右邊）→「雲端環境」底下的「桌面」，右半邊會出現雲端桌面），再跑 `$MT setup`（還沒看到桌面時它會等，最多 3 分鐘，`--wait-desktop` 可改）。`setup` 自己會找到那個桌面，不用設 `DISPLAY`；缺 tkinter 或中文字型時，它會說要裝什麼（`python3-tk`、`fonts-noto-cjk`），照著裝好再跑一次。視窗出現後請使用者在面板按下方的「取得控制權」操作。面板一直連不上、或 `setup` 照說明裝了還是開不了：改在對話裡帶，不要自己做替代的畫面。
 8. **平台自己聽寫**：只有模型自己能聽音檔檔案、而且能給每小段的時間時才行。Claude 不能直接聽音檔，雲端 session 也沒有使用者的 Antigravity（antigravity-call 只能在使用者自己的電腦上用），所以 Claude Code 雲端 session 要用金鑰，或匯入別處轉好的結果（見「匯入別處轉好的逐字結果」）。
 9. **取得外掛的檔案**：工作區沒有這個外掛的 `scripts/meeting.py` 檔案（Codex 雲端任務常是這樣），或 `check` 的版本比這份說明舊時，在**雲端**照下面做。換好之前不要轉錄、不要花錢。
-   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v25` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
+   - 把下面這段存成 `/tmp/mt_get.py`，跑 `python3 /tmp/mt_get.py download /tmp/meeting-transcript`。它從公開 repo 下載 `v26` 標籤的檔案，逐檔核對雜湊，全部對得上才寫進 `/tmp/meeting-transcript/`。印出 `OK` 後，`$MT` 就是 `python3 /tmp/meeting-transcript/scripts/meeting.py`，再跑一次 `check`。
    - 下載失敗（網路被擋）：請使用者在環境的網路設定放行 `codeload.github.com`（見第 1 點），之後再跑一次。使用者不想放行時，才把上下文裡的外掛檔案寫到 `/tmp/meeting-transcript/`（`SKILL.md` 不用寫），寫完跑 `python3 /tmp/mt_get.py verify /tmp/meeting-transcript`。**印出 `OK` 才能用**；列出不對或缺少的檔案時，重寫那幾個再核對一次，還是不對就停下來告訴使用者，不要照用。
    - 印出「內容對不上」：不要改用別的網址、別的版本，也不要自己改程式。告訴使用者，請他開一個新的雲端任務，或在自己的電腦上用。
    - 使用者自己的電腦上：不要下載、不要覆蓋外掛的檔案。`check` 的版本比這份說明舊時，請使用者把 AI 工具切到前景或重開（Codex 會自己更新外掛），再叫一次這個技能。
@@ -186,14 +186,14 @@ AI 平台自己能聽音檔並給逐字時間，或接了轉錄用的 MCP（例�
 ```python
 import hashlib, io, sys, urllib.request, zipfile
 from pathlib import Path
-TAG = "v25"
+TAG = "v26"
 FILES = {
-    "assets/transcript.html": "69be0f9b2e8e9d1104c85d1a8974158a0670ffcd4a19078545da2e15c379e849",
+    "assets/transcript.html": "a011f9d9bef507a948b6b387f45ef08f2f59d28c83a79d62f02d48e1dfe5a42a",
     "references/credentials.md": "f05fca39d062c51260f78f9f610063986a41459c271011d964aa504e2126f5c6",
     "references/review.md": "7e6a5930d1e098048a7d625e87f4c9219d001b1a0c4a636f6f949af7eb921623",
     "references/summary.md": "f8f0675082bc90a8515bbce47c0b48dfd2ad47770ff366fb7f4dcb8aae8258c8",
     "references/worker.md": "383dfb3575d731598632f87ad50071d628820a6be7e83daad4b03222861e0d70",
-    "scripts/meeting.py": "6a29d22a842b5253f134bc32d574c6e98c7e7bd614e24bd1badb48d800b7ec2b",
+    "scripts/meeting.py": "36fba88477be96e975eafc0dae2e84c40fd9f482858f6ed0e68a17de0087d37b",
     "scripts/s2tw/LICENSE.txt": "eb818ec79475e13f3bc26dd989ff7d41dc354625fbdbba3d9c75753557301cd6",
     "scripts/s2tw/NOTICE.txt": "68284d7ff4098d295f27de91ef11770d2e798c4fd386cc2af9f0ca46eb2a7f83",
     "scripts/s2tw/STCharacters.txt": "9207708da9f2e2a248f39c457b2fccad26ec42e7efaf47a860e6900464f4cac5",

@@ -3,7 +3,7 @@
   meeting-transcript-plugin_v<版本>.zip  外掛（.claude-plugin/plugin.json ＋ skills/meeting-transcript/）
 用法：python -I -X utf8 tools/build_plugin.py meeting-transcript dist <版本>
 輸出的 zip 已存在就停，不覆寫。"""
-import sys, os, json, re, zipfile
+import sys, os, json, zipfile
 
 src, outdir, VER = sys.argv[1], sys.argv[2], sys.argv[3]
 NAME = 'meeting-transcript'
@@ -13,10 +13,11 @@ for p in (skill_zip, plugin_zip):
     if os.path.exists(p):
         sys.stdout.buffer.write(('%s 已存在，不覆寫\n' % p).encode('utf-8')); sys.exit(2)
 
-# 外掛的 description 取自 SKILL.md 的 frontmatter，兩邊保持一致
-head = open(os.path.join(src, 'SKILL.md'), encoding='utf-8').read().split('---')[1]
-m = re.search(r'^description:\s*(.+)$', head, re.M)
-DESC = m.group(1).strip().strip('"')
+# 外掛的 description 用 marketplace.json 裡的短說明：claude.ai 最多收 500 字，SKILL.md 的說明（給 AI 判斷何時觸發）比較長
+market = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.claude-plugin', 'marketplace.json')
+DESC = next(p['description'] for p in json.load(open(market, encoding='utf-8'))['plugins'] if p['name'] == NAME)
+if len(DESC) > 500:
+    sys.stdout.buffer.write(('外掛說明 %d 字，超過 claude.ai 的上限 500 字\n' % len(DESC)).encode('utf-8')); sys.exit(4)
 
 # 版本號和內容雜湊要先用 stamp_version.py 寫好，雲端任務才能核對下載的檔案
 import subprocess

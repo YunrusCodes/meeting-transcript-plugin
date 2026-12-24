@@ -82,10 +82,13 @@
   dialog::backdrop { background:rgba(0,0,0,.35); }
   .sum h3 { font-size:16px; margin:16px 0 4px; }
   .sum ul { margin:0; padding-left:22px; }
+  .sum:has(.src-play) ul { padding-left:40px; }
+  .sum:has(.src-play) li { margin:7px 0; }
   .sum li.src { list-style:none; position:relative; }
-  .src-play { position:absolute; left:-26px; top:2px; width:24px; height:24px; padding:0; display:grid; place-items:center; background:none; border:0; border-radius:6px; color:var(--accent); cursor:pointer; }
-  .src-play:hover { background:var(--card); }
-  .src-play svg { width:12px; height:12px; fill:currentColor; }
+  .src-play { position:absolute; left:-38px; top:0; width:28px; height:28px; padding:0; display:grid; place-items:center; background:var(--accent); border:0; border-radius:50%; color:var(--bg); cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .src-play:hover { filter:brightness(1.12); transform:scale(1.08); }
+  .src-play:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .src-play svg { width:13px; height:13px; margin-left:2px; fill:currentColor; }
   .sum li.on { background:var(--hl); border-radius:4px; }
   #clip { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:5; width:min(560px, calc(100vw - 32px)); background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.35); padding:10px 14px 12px; }
   #clip[hidden] { display:none; }
